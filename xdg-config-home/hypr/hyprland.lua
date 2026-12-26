@@ -24,7 +24,7 @@ end
 
 hl.on('hyprland.start', function()
     hl.exec_cmd'albert'
-    -- quickshell, hyprpaper, hypridle, and hyprsunset are managed by Home Manager systemd user services
+    -- ags, hyprpaper, hypridle, and hyprsunset are managed by Home Manager systemd user services
     hl.exec_cmd'lxqt-policykit-agent'
     hl.exec_cmd'wl-paste --watch cliphist store'
 end)
@@ -126,16 +126,16 @@ hl.config{
 }
 
 hl.layer_rule{
-    name = 'layerrule-quickshell-bar',
+    name = 'layerrule-ags-bar',
     match = {
-        namespace = 'quickshell-bar',
+        namespace = 'ags-bar',
     },
     blur = true,
 }
 hl.layer_rule{
-    name = 'layerrule-quickshell-notifications',
+    name = 'layerrule-ags-notifications',
     match = {
-        namespace = 'quickshell-notifications',
+        namespace = 'ags-notifications',
     },
     blur = true,
     ignore_alpha = 0,
@@ -266,9 +266,9 @@ hl.bind('SUPER + V',
     hl.dsp.exec_cmd'rofi -modi clipboard:~/.config/hypr/cliphist-rofi-img.sh -show clipboard -show-icons')
 hl.bind('SUPER + W', hl.dsp.exec_cmd(browser))
 hl.bind('SUPER + PERIOD', hl.dsp.exec_cmd'wofi-emoji')
-hl.bind('SUPER + A', hl.dsp.exec_cmd'systemctl --user restart quickshell.service')
-hl.bind('SUPER + D', hl.dsp.exec_cmd'qs ipc call notifications toggle')
-hl.bind('SUPER + SHIFT + D', hl.dsp.exec_cmd'qs ipc call notifications toggleDnd')
+hl.bind('SUPER + A', hl.dsp.exec_cmd'systemctl --user restart ags.service')
+hl.bind('SUPER + D', hl.dsp.exec_cmd'ags request "notifications toggle"')
+hl.bind('SUPER + SHIFT + D', hl.dsp.exec_cmd'ags request "notifications toggleDnd"')
 hl.bind('SUPER + S', hl.dsp.exec_cmd'jetbrains-toolbox')
 hl.bind('SUPER + SHIFT + C', hl.dsp.exec_cmd'hyprpicker -a')
 hl.bind('SUPER + Z', hl.dsp.exec_cmd'qalculate-qt')

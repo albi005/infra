@@ -1,0 +1,358 @@
+// Catppuccin Mocha palette
+$base: #1e1e2e;
+$mantle: #181825;
+$crust: #11111b;
+$surface0: #313244;
+$surface1: #45475a;
+$surface2: #585b70;
+$overlay0: #6c7086;
+$subtext0: #a6adc8;
+$subtext1: #bac2de;
+$text: #cdd6f4;
+
+$blue: #89b4fa;
+$yellow: #f9e2af;
+$red: #f38ba8;
+
+$hover-bg: rgba(49, 50, 68, 0.55);
+
+$font-sans: "Cantarell", sans-serif;
+$font-mono: "Cascadia Code", monospace;
+$font-icons: "Material Symbols Rounded";
+
+// Shared Material Symbols styling
+.icon {
+  font-family: $font-icons;
+  font-variation-settings: "FILL" 1, "wght" 450;
+}
+
+.icon-outline {
+  font-variation-settings: "FILL" 0, "wght" 450;
+}
+
+// ---------------------------------------------------------------------------
+// Top Bar (27px, Catppuccin Mocha, flush full-height rectangular hovers)
+// ---------------------------------------------------------------------------
+window.bar-window {
+  background-color: $base;
+  color: $text;
+  font-family: $font-sans;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bar {
+  min-height: 27px;
+  background-color: $base;
+  box-shadow: inset 0 -1px 0 0 $surface0;
+}
+
+// Uniform full-height rectangular bar buttons (matching workspace tabs)
+.bar button.bar-btn {
+  min-height: 27px;
+  min-width: 0;
+  padding: 0 8px;
+  margin: 0;
+  border: none;
+  border-radius: 0;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: $text;
+  font-family: $font-sans;
+  font-size: 13px;
+  font-weight: 600;
+
+  &:hover {
+    background-color: $hover-bg;
+  }
+}
+
+.bar-text {
+  font-family: $font-sans;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+// Media (left, flush to edge)
+.bar button.media-btn {
+  min-width: 30px;
+  padding: 0;
+
+  .media-icon {
+    font-size: 18px;
+  }
+}
+
+.bar button.media-label-btn {
+  padding: 0 10px;
+
+  .media-artist {
+    color: rgba(205, 214, 244, 0.6);
+  }
+
+  .media-title {
+    color: $text;
+  }
+}
+
+// Workspaces (center, 2px bottom blue underline on focused)
+.bar button.ws-btn {
+  min-width: 26px;
+  padding: 0 7px;
+  color: $subtext0;
+
+  &.focused {
+    color: $text;
+    box-shadow: inset 0 -2px 0 0 $blue;
+  }
+}
+
+// System tray
+.bar button.tray-btn {
+  min-width: 28px;
+  padding: 0;
+}
+
+// Volume
+.bar button.vol-btn {
+  padding: 0 8px;
+
+  .vol-icon {
+    font-size: 17px;
+  }
+
+  &.muted {
+    color: $overlay0;
+  }
+}
+
+// Battery (laptops only)
+.bar .bat-box {
+  padding: 0 8px;
+  color: $text;
+
+  .bat-icon {
+    font-size: 17px;
+  }
+
+  &.low .bat-icon {
+    color: $yellow;
+  }
+
+  &.critical {
+    color: $red;
+  }
+}
+
+// Notification bell
+.bar button.bell-btn {
+  padding: 0 8px;
+  color: $subtext1;
+
+  .bell-icon {
+    font-size: 17px;
+  }
+
+  .bell-count {
+    font-size: 12px;
+    font-weight: 600;
+  }
+
+  &.open {
+    background-color: $hover-bg;
+  }
+
+  &.unread {
+    color: $yellow;
+  }
+
+  &.dnd {
+    color: $overlay0;
+  }
+}
+
+// Clock (flush to right edge)
+.bar .clock-box {
+  padding: 0 10px;
+  color: $text;
+}
+
+// ---------------------------------------------------------------------------
+// Notifications (Overlay Toasts + History/DND Drawer)
+// ---------------------------------------------------------------------------
+window.toast-window,
+window.drawer-window {
+  background-color: transparent;
+  color: $text;
+  font-family: $font-sans;
+}
+
+.notif-card {
+  background-color: rgba(30, 30, 46, 0.96);
+  border: 1px solid $surface1;
+  border-radius: 10px;
+  padding: 10px;
+
+  &.critical {
+    border-color: $red;
+  }
+}
+
+.notif-icon-wrap {
+  min-width: 38px;
+  min-height: 38px;
+
+  &.fallback {
+    border-radius: 9px;
+    background-color: $surface0;
+
+    &.critical {
+      background-color: rgba(243, 139, 168, 0.2);
+    }
+  }
+}
+
+.notif-fallback-icon {
+  font-size: 22px;
+  color: $blue;
+
+  &.critical {
+    color: $red;
+  }
+}
+
+.notif-app {
+  font-size: 11px;
+  font-weight: 700;
+  color: $subtext0;
+
+  &.critical {
+    color: $red;
+  }
+}
+
+.notif-time {
+  font-family: $font-mono;
+  font-size: 11px;
+  color: $overlay0;
+}
+
+.notif-close-btn {
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  border: none;
+  border-radius: 9px;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: $overlay0;
+
+  &:hover {
+    background-color: $surface1;
+    color: $text;
+  }
+
+  .notif-close-icon {
+    font-size: 14px;
+  }
+}
+
+.notif-summary {
+  font-size: 13px;
+  font-weight: 700;
+  color: $text;
+}
+
+.notif-body {
+  font-size: 12px;
+  font-weight: 400;
+  color: $subtext1;
+}
+
+.notif-action-btn {
+  min-height: 26px;
+  padding: 2px 8px;
+  border: none;
+  border-radius: 6px;
+  background-color: $surface0;
+  background-image: none;
+  box-shadow: none;
+  color: $text;
+  font-size: 12px;
+  font-weight: 700;
+
+  &:hover {
+    background-color: $surface1;
+  }
+}
+
+// History & DND Drawer
+.drawer-card {
+  background-color: rgba(24, 24, 37, 0.96);
+  border: 1px solid $surface1;
+  border-radius: 12px;
+  padding: 12px;
+}
+
+.drawer-title {
+  font-size: 14px;
+  font-weight: 700;
+  color: $text;
+}
+
+.drawer-pill {
+  min-height: 24px;
+  padding: 0 9px;
+  border: none;
+  border-radius: 6px;
+  background-color: $surface0;
+  background-image: none;
+  box-shadow: none;
+  color: $subtext1;
+  font-size: 12px;
+  font-weight: 700;
+
+  &:hover {
+    background-color: $surface1;
+    color: $text;
+  }
+
+  &.active {
+    background-color: $yellow;
+    color: $crust;
+
+    &:hover {
+      background-color: $yellow;
+      color: $crust;
+    }
+  }
+}
+
+.drawer-close-btn {
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: $subtext0;
+
+  &:hover {
+    background-color: $surface1;
+    color: $text;
+  }
+
+  .drawer-close-icon {
+    font-size: 16px;
+  }
+}
+
+.drawer-empty {
+  padding: 14px 0 18px 0;
+  font-size: 13px;
+  color: $overlay0;
+}

@@ -1,0 +1,8 @@
+{
+  "name": "albi-ags",
+  "private": true,
+  "dependencies": {
+    "ags": "*",
+    "gnim": "*"
+  }
+}

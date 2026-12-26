@@ -71,7 +71,6 @@ in
 
     # gnome-tweaks
     dconf-editor
-    kdePackages.qtdeclarative # qmlls
     vscode
   ];
 
@@ -289,13 +288,27 @@ in
       ...
     }:
     {
+      imports = [
+        inputs.ags.homeManagerModules.default
+      ];
+
       programs.fuzzel.enable = true;
 
-      # Bar + native Wayland notification daemon (replaces ags_1 and dunst)
-      programs.quickshell = {
+      # Bar + native Wayland notification daemon (AGS v3 / Astal + GTK4 + Gnim TSX)
+      programs.ags = {
         enable = true;
         systemd.enable = true;
+        extraPackages = with inputs.ags.packages.${pkgs.stdenv.hostPlatform.system}; [
+          battery
+          mpris
+          notifd
+          tray
+          wireplumber
+        ];
       };
+
+      # Use GTK4 Cairo 2D renderer for the static bar/toasts (avoids GPU/Vulkan context overhead)
+      systemd.user.services.ags.Service.Environment = [ "GSK_RENDERER=cairo" ];
 
       # Use upstream dark GTK/Qt themes + crisp SVG icons instead of fragile Stylix CSS overrides
       stylix.targets.gtk.enable = false;
