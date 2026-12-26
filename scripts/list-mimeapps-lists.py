@@ -3,7 +3,7 @@
 
 # Lists all mimeapps.list files that are checked by xdg-mime and xdg-open
 # Paths that exist are written to stdout, while those that don't are written to stderr
-# nvim $(python3 ~/src/infra/scripts/list-mimeapps-lists.py)
+# hx $(python3 ~/src/infra/scripts/list-mimeapps-lists.py)
 
 # Based on $(which xdg-mime) defapp_generic()
 # https://specifications.freedesktop.org/mime-apps-spec/mime-apps-spec-latest.html
@@ -16,7 +16,7 @@ home = os.environ.get("HOME")
 if not home: raise TypeError()
 
 xdg_config_home = os.environ.get("XDG_CONFIG_HOME") or (home + "/.config")
-xdg_config_dirs = os.environ.get("XDG_CONFIG_DIRS") or ("/usr/local/share:/usr/share")
+xdg_config_dirs = os.environ.get("XDG_CONFIG_DIRS") or ("/etc/xdg")
 xdg_config_dirs = [xdg_config_home] + xdg_config_dirs.split(":")
 
 xdg_data_home = os.environ.get("XDG_DATA_HOME") or (home + "/.local/share")

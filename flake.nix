@@ -5,11 +5,6 @@
     nixos-2611.url = "github:NixOS/nixpkgs/nixos-26.11";
     nixos-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-    # Still needed for `ags_1`: gjs >= 1.86 / GIRepository 3.0 in 25.11+ breaks
-    # ags_1 at runtime (`Repository.prepend_search_path is not a function`).
-    # Remove once migrated off ags_1 (e.g. to quickshell).
-    nixos-2505.url = "github:NixOS/nixpkgs/nixos-25.05";
-
     # Used only for custom `packages` below (`modelsim`, `quartus-ii-13_1`,
     # `kcl-language-server`); not passed to NixOS hosts.
     nixos-2511.url = "github:NixOS/nixpkgs/nixos-25.11";
@@ -82,11 +77,6 @@
         };
       };
 
-      nixos-2505 = import inputs.nixos-2505 {
-        inherit system;
-        config.allowUnfree = true;
-      };
-
       pkgs2511 = import inputs.nixos-2511 {
         inherit system;
         config.allowUnfree = true;
@@ -97,7 +87,7 @@
         inputs.nixos-2611.lib.nixosSystem {
           inherit system;
           specialArgs = {
-            inherit inputs nixos-unstable nixos-2505;
+            inherit inputs nixos-unstable;
           };
           modules = [
             inputs.home-manager.nixosModules.home-manager

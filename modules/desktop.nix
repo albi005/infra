@@ -1,7 +1,6 @@
 {
   lib,
   pkgs,
-  nixos-2505,
   inputs,
   nixos-unstable,
   config,
@@ -13,6 +12,7 @@ in
 {
   imports = [
     ./agents.nix
+    ./hypr-extras.nix
   ];
 
   hardware.bluetooth.enable = true; # use with bluetuith
@@ -42,38 +42,35 @@ in
   };
 
   environment.systemPackages = with pkgs; [
-    #ags # js based widgets # TODO: Migrate to ags2/astal
-    (nixos-2505.ags_1.overrideAttrs (old: {
-      # https://github.com/NixOS/nixpkgs/issues/306446#issuecomment-2081540768
-      buildInputs = old.buildInputs ++ [ libdbusmenu-gtk3 ];
-    }))
+    adw-gtk3
+    adwaita-icon-theme
+    adwaita-qt
+    adwaita-qt6
     brightnessctl # brightnessctl s 50
     libcanberra-gtk3 # used by alacritty to play bell sound
     cliphist # wayland clipboard manager with support for multimedia
-    dunst # notification daemon https://wiki.hyprland.org/Useful-Utilities/Must-have/#a-notification-daemon
     freeze # code screenshots cli
     # elixir # functional programming language
     # erlang
     glib # gsettings
     gparted # disk partitioner
     grimblast # hyprland screenshot program https://github.com/hyprwm/contrib/blob/main/grimblast/grimblast
+    hicolor-icon-theme
     hyprls
     hyprpaper # wallpaper daemon
     hyprpicker # color picker
     imagemagick # 'convert' command for images
-    libdbusmenu-gtk3 # needed by ags
     libnotify # used by some apps to send notifications
     lxqt.lxqt-policykit # polkit frontend https://wiki.hyprland.org/Useful-Utilities/Must-have/#authentication-agent https://reddit.com/r/NixOS/comments/171mexa/comment/k3rpftn
     nwg-look # gtk theme config gui
+    papirus-icon-theme
     pavucontrol # pulseaudio volume control, audio settings, headset/output configuration
     playerctl # media player controller
     rofi # clipboard
-    waybar # top bar
     wl-clipboard # command-line copy/paste utilities for wayland
 
     # gnome-tweaks
     dconf-editor
-    quickshell
     kdePackages.qtdeclarative # qmlls
     vscode
   ];
@@ -294,6 +291,43 @@ in
     {
       programs.fuzzel.enable = true;
 
+      # Bar + native Wayland notification daemon (replaces ags_1 and dunst)
+      programs.quickshell = {
+        enable = true;
+        systemd.enable = true;
+      };
+
+      # Use upstream dark GTK/Qt themes + crisp SVG icons instead of fragile Stylix CSS overrides
+      stylix.targets.gtk.enable = false;
+      stylix.targets.qt.enable = false;
+
+      gtk = {
+        enable = true;
+        theme = {
+          name = "adw-gtk3-dark";
+          package = pkgs.adw-gtk3;
+        };
+        iconTheme = {
+          name = "Papirus-Dark";
+          package = pkgs.papirus-icon-theme;
+        };
+        gtk3.extraConfig.gtk-application-prefer-dark-theme = true;
+        gtk4.theme = null;
+        gtk4.extraConfig.gtk-application-prefer-dark-theme = true;
+      };
+
+      dconf.settings."org/gnome/desktop/interface" = {
+        color-scheme = "prefer-dark";
+        gtk-theme = "adw-gtk3-dark";
+        icon-theme = "Papirus-Dark";
+      };
+
+      qt = {
+        enable = true;
+        platformTheme.name = "gtk3";
+        style.name = "adwaita-dark";
+      };
+
       # can be overridden to set host specific hyprland config, imported in hyprland.conf, empty by default
       home.file.".config/hypr/host.lua".text = lib.mkDefault "";
 
@@ -362,6 +396,8 @@ in
   # avoid the stylix gtksourceview overlay, which changes gtksourceview4's
   # output hash and cascades into cache misses (inkscape, catppuccin-cursors)
   stylix.targets.gtksourceview.enable = false;
+  stylix.targets.gtk.enable = false;
+  stylix.targets.qt.enable = false;
   stylix.fonts = {
     serif = {
       package = pkgs.roboto-serif;
@@ -398,6 +434,7 @@ in
       cantarell-fonts # GNOME font
       cascadia-code
       corefonts
+      material-symbols
       nerd-fonts.caskaydia-cove
       nerd-fonts.symbols-only
       roboto
@@ -449,9 +486,12 @@ in
     pulse.enable = true;
   };
 
-  # Make electron apps use wayland
+  # Make electron apps use wayland & make Qt6 services (quickshell, etc.) inherit GTK dark + Papirus icons
   # https://wiki.hyprland.org/Nix/Hyprland-on-NixOS/
-  environment.sessionVariables.NIXOS_OZONE_WL = "1";
+  environment.sessionVariables = {
+    NIXOS_OZONE_WL = "1";
+    QT_QPA_PLATFORMTHEME = "gtk3";
+  };
 
   services.udev.packages = [ pkgs.headsetcontrol ];
 
