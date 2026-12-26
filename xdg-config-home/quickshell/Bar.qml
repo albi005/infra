@@ -7,6 +7,7 @@ import Quickshell.Services.Pipewire
 import Quickshell.Services.SystemTray
 import Quickshell.Services.UPower
 import Quickshell.Wayland
+import Quickshell.Widgets
 
 Scope {
     id: root
@@ -292,17 +293,30 @@ Scope {
                         delegate: Item {
                             id: trayItem
                             required property var modelData
+                            readonly property string resolvedTrayIcon: {
+                                const src = modelData.icon || ""
+                                if (src.startsWith("image://icon/") && !src.includes("?path=")) {
+                                    const name = src.slice("image://icon/".length).split("?")[0]
+                                    if (!Quickshell.hasThemeIcon(name)) return ""
+                                }
+                                return src
+                            }
                             width: 20
                             height: Theme.barHeight
 
-                            Image {
+                            IconImage {
                                 anchors.centerIn: parent
-                                width: 16
-                                height: 16
-                                sourceSize.width: 16
-                                sourceSize.height: 16
-                                source: modelData.icon
-                                smooth: true
+                                visible: trayItem.resolvedTrayIcon !== ""
+                                implicitSize: 16
+                                source: trayItem.resolvedTrayIcon
+                            }
+
+                            MaterialIcon {
+                                anchors.centerIn: parent
+                                visible: trayItem.resolvedTrayIcon === ""
+                                iconName: "apps"
+                                iconSize: 16
+                                color: Theme.subtext1
                             }
 
                             MouseArea {
@@ -450,8 +464,9 @@ Scope {
         renderType: Text.NativeRendering
         font.family: Theme.fontSans
         font.pixelSize: 13
-        font.weight: Font.Bold
-        font.hintingPreference: Font.PreferFullHinting
+        font.weight: Font.DemiBold
+        font.hintingPreference: Font.PreferVerticalHinting
+        font.variableAxes: ({ "wght": 600 })
     }
 
     component MaterialIcon: Text {
@@ -462,8 +477,8 @@ Scope {
         renderType: Text.NativeRendering
         font.family: Theme.fontIcons
         font.pixelSize: iconSize
-        font.hintingPreference: Font.PreferFullHinting
-        font.variableAxes: ({ "FILL": filled ? 1 : 0, "wght": 500, "opsz": iconSize })
+        font.hintingPreference: Font.PreferVerticalHinting
+        font.variableAxes: ({ "FILL": filled ? 1 : 0, "wght": 450, "opsz": iconSize })
     }
 
     component BarIconButton: Item {

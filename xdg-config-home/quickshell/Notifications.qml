@@ -212,7 +212,7 @@ Scope {
                         font.family: Theme.fontSans
                         font.pixelSize: 14
                         font.bold: true
-                        font.hintingPreference: Font.PreferFullHinting
+                        font.hintingPreference: Font.PreferVerticalHinting
                         Layout.fillWidth: true
                     }
 
@@ -232,7 +232,7 @@ Scope {
                             font.family: Theme.fontSans
                             font.pixelSize: 12
                             font.bold: true
-                            font.hintingPreference: Font.PreferFullHinting
+                            font.hintingPreference: Font.PreferVerticalHinting
                         }
 
                         MouseArea {
@@ -259,7 +259,7 @@ Scope {
                             font.family: Theme.fontSans
                             font.pixelSize: 12
                             font.bold: true
-                            font.hintingPreference: Font.PreferFullHinting
+                            font.hintingPreference: Font.PreferVerticalHinting
                         }
 
                         MouseArea {
@@ -285,7 +285,7 @@ Scope {
                             color: Theme.subtext0
                             font.family: Theme.fontIcons
                             font.pixelSize: 16
-                            font.hintingPreference: Font.PreferFullHinting
+                            font.hintingPreference: Font.PreferVerticalHinting
                         }
 
                         MouseArea {
@@ -310,7 +310,7 @@ Scope {
                     color: Theme.overlay0
                     font.family: Theme.fontSans
                     font.pixelSize: 13
-                    font.hintingPreference: Font.PreferFullHinting
+                    font.hintingPreference: Font.PreferVerticalHinting
                 }
 
                 // History list (newest first)
@@ -429,7 +429,7 @@ Scope {
                             color: card.critical ? Theme.red : Theme.blue
                             font.family: Theme.fontIcons
                             font.pixelSize: 22
-                            font.hintingPreference: Font.PreferFullHinting
+                            font.hintingPreference: Font.PreferVerticalHinting
                             font.variableAxes: ({ "FILL": 1, "wght": 500, "opsz": 22 })
                         }
                     }
@@ -451,7 +451,7 @@ Scope {
                             font.family: Theme.fontSans
                             font.pixelSize: 11
                             font.bold: true
-                            font.hintingPreference: Font.PreferFullHinting
+                            font.hintingPreference: Font.PreferVerticalHinting
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
@@ -463,7 +463,7 @@ Scope {
                             color: Theme.overlay0
                             font.family: Theme.fontMono
                             font.pixelSize: 11
-                            font.hintingPreference: Font.PreferFullHinting
+                            font.hintingPreference: Font.PreferVerticalHinting
                         }
 
                         Rectangle {
@@ -479,7 +479,7 @@ Scope {
                                 color: Theme.overlay0
                                 font.family: Theme.fontIcons
                                 font.pixelSize: 14
-                                font.hintingPreference: Font.PreferFullHinting
+                                font.hintingPreference: Font.PreferVerticalHinting
                             }
 
                             MouseArea {
@@ -500,7 +500,7 @@ Scope {
                         font.family: Theme.fontSans
                         font.pixelSize: 13
                         font.bold: true
-                        font.hintingPreference: Font.PreferFullHinting
+                        font.hintingPreference: Font.PreferVerticalHinting
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
@@ -514,7 +514,7 @@ Scope {
                         color: Theme.subtext1
                         font.family: Theme.fontSans
                         font.pixelSize: 12
-                        font.hintingPreference: Font.PreferFullHinting
+                        font.hintingPreference: Font.PreferVerticalHinting
                         wrapMode: Text.Wrap
                         maximumLineCount: 4
                         elide: Text.ElideRight
@@ -546,7 +546,7 @@ Scope {
                             font.family: Theme.fontSans
                             font.pixelSize: 12
                             font.bold: true
-                            font.hintingPreference: Font.PreferFullHinting
+                            font.hintingPreference: Font.PreferVerticalHinting
                             elide: Text.ElideRight
                             width: parent.width - 12
                             horizontalAlignment: Text.AlignHCenter
