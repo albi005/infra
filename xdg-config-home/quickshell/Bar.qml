@@ -153,17 +153,17 @@ Scope {
             Row {
                 anchors {
                     left: parent.left
-                    leftMargin: 8
-                    verticalCenter: parent.verticalCenter
+                    top: parent.top
+                    bottom: parent.bottom
                 }
-                spacing: 8
+                spacing: 0
                 visible: root.activePlayer !== null
 
-                // Playback buttons on primary monitor
+                // Playback buttons on primary monitor (flush to left edge)
                 Row {
                     visible: barWin.screenIndex === 0
-                    spacing: 2
-                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 0
+                    height: parent.height
 
                     BarIconButton {
                         visible: root.activePlayer && root.activePlayer.canGoPrevious
@@ -185,13 +185,22 @@ Scope {
                 // Track label on secondary monitor(s), or inline on single-monitor setups
                 Item {
                     visible: (!barWin.isMultiMonitor || barWin.screenIndex > 0) && trackRow.implicitWidth > 0
-                    implicitWidth: Math.min(360, trackRow.implicitWidth)
-                    implicitHeight: Theme.barHeight
+                    implicitWidth: Math.min(380, trackRow.implicitWidth + 20)
+                    height: parent.height
                     clip: true
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: trackMa.containsMouse ? Qt.rgba(Theme.surface0.r, Theme.surface0.g, Theme.surface0.b, 0.55) : "transparent"
+                    }
 
                     Row {
                         id: trackRow
-                        anchors.verticalCenter: parent.verticalCenter
+                        anchors {
+                            left: parent.left
+                            leftMargin: 10
+                            verticalCenter: parent.verticalCenter
+                        }
                         spacing: 8
 
                         BarText {
@@ -207,7 +216,9 @@ Scope {
                     }
 
                     MouseArea {
+                        id: trackMa
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (root.activePlayer && root.activePlayer.canTogglePlaying)
@@ -272,20 +283,20 @@ Scope {
                 }
             }
 
-            // Right: SysTray, Volume, Battery, Notification Bell, Clock
+            // Right: SysTray, Volume, Battery, Notification Bell, Clock (flush to right edge)
             Row {
                 anchors {
                     right: parent.right
-                    rightMargin: 10
-                    verticalCenter: parent.verticalCenter
+                    top: parent.top
+                    bottom: parent.bottom
                 }
-                spacing: 12
+                spacing: 0
 
                 // System tray
                 Row {
                     visible: SystemTray.items.values.length > 0
-                    spacing: 6
-                    anchors.verticalCenter: parent.verticalCenter
+                    spacing: 0
+                    height: parent.height
 
                     Repeater {
                         model: SystemTray.items
@@ -301,8 +312,13 @@ Scope {
                                 }
                                 return src
                             }
-                            width: 20
+                            width: 28
                             height: Theme.barHeight
+
+                            Rectangle {
+                                anchors.fill: parent
+                                color: trayMa.containsMouse ? Qt.rgba(Theme.surface0.r, Theme.surface0.g, Theme.surface0.b, 0.55) : "transparent"
+                            }
 
                             IconImage {
                                 anchors.centerIn: parent
@@ -320,7 +336,9 @@ Scope {
                             }
 
                             MouseArea {
+                                id: trayMa
                                 anchors.fill: parent
+                                hoverEnabled: true
                                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                                 cursorShape: Qt.PointingHandCursor
                                 onClicked: mouse => {
@@ -339,9 +357,13 @@ Scope {
                 // Volume (click mute, scroll +/- 5%)
                 Item {
                     visible: root.audioReady
-                    implicitWidth: volRow.implicitWidth + 6
-                    implicitHeight: Theme.barHeight
-                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: volRow.implicitWidth + 16
+                    height: parent.height
+
+                    Rectangle {
+                        anchors.fill: parent
+                        color: volMa.containsMouse ? Qt.rgba(Theme.surface0.r, Theme.surface0.g, Theme.surface0.b, 0.55) : "transparent"
+                    }
 
                     Row {
                         id: volRow
@@ -362,7 +384,9 @@ Scope {
                     }
 
                     MouseArea {
+                        id: volMa
                         anchors.fill: parent
+                        hoverEnabled: true
                         cursorShape: Qt.PointingHandCursor
                         onClicked: {
                             if (root.audioReady)
@@ -376,38 +400,40 @@ Scope {
                 }
 
                 // Battery (laptops only)
-                Row {
+                Item {
                     visible: root.hasBattery
-                    spacing: 4
-                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: batRow.implicitWidth + 16
+                    height: parent.height
 
-                    MaterialIcon {
-                        iconName: root.batteryIcon()
-                        iconSize: 17
-                        color: root.batteryPercent <= 15 ? Theme.red : (root.batteryPercent <= 25 ? Theme.yellow : Theme.text)
-                        anchors.verticalCenter: parent.verticalCenter
-                    }
-                    BarText {
-                        text: root.batteryPercent + "%"
-                        color: root.batteryPercent <= 15 ? Theme.red : Theme.text
-                        anchors.verticalCenter: parent.verticalCenter
+                    Row {
+                        id: batRow
+                        anchors.centerIn: parent
+                        spacing: 4
+
+                        MaterialIcon {
+                            iconName: root.batteryIcon()
+                            iconSize: 17
+                            color: root.batteryPercent <= 15 ? Theme.red : (root.batteryPercent <= 25 ? Theme.yellow : Theme.text)
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
+                        BarText {
+                            text: root.batteryPercent + "%"
+                            color: root.batteryPercent <= 15 ? Theme.red : Theme.text
+                            anchors.verticalCenter: parent.verticalCenter
+                        }
                     }
                 }
 
                 // Notification bell (left-click drawer, right-click DND)
                 Item {
-                    implicitWidth: bellRow.implicitWidth + 10
-                    implicitHeight: Theme.barHeight
-                    anchors.verticalCenter: parent.verticalCenter
+                    implicitWidth: bellRow.implicitWidth + 16
+                    height: parent.height
 
                     Rectangle {
-                        anchors {
-                            fill: parent
-                            topMargin: 3
-                            bottomMargin: 3
-                        }
-                        radius: 6
-                        color: (root.notifications.drawerOpen || bellMa.containsMouse) ? Theme.surface0 : "transparent"
+                        anchors.fill: parent
+                        color: (root.notifications.drawerOpen || bellMa.containsMouse)
+                            ? Qt.rgba(Theme.surface0.r, Theme.surface0.g, Theme.surface0.b, 0.55)
+                            : "transparent"
                     }
 
                     Row {
@@ -450,11 +476,17 @@ Scope {
                     }
                 }
 
-                // Clock
-                BarText {
-                    text: root.clockText
-                    color: Theme.text
-                    anchors.verticalCenter: parent.verticalCenter
+                // Clock (flush to right screen edge)
+                Item {
+                    implicitWidth: clockLabel.implicitWidth + 20
+                    height: parent.height
+
+                    BarText {
+                        id: clockLabel
+                        anchors.centerIn: parent
+                        text: root.clockText
+                        color: Theme.text
+                    }
                 }
             }
         }
@@ -484,17 +516,12 @@ Scope {
     component BarIconButton: Item {
         property string iconName: ""
         signal clicked()
-        width: 24
+        width: 30
         height: Theme.barHeight
 
         Rectangle {
-            anchors {
-                fill: parent
-                topMargin: 3
-                bottomMargin: 3
-            }
-            radius: 5
-            color: btnMa.containsMouse ? Theme.surface0 : "transparent"
+            anchors.fill: parent
+            color: btnMa.containsMouse ? Qt.rgba(Theme.surface0.r, Theme.surface0.g, Theme.surface0.b, 0.55) : "transparent"
         }
 
         MaterialIcon {
