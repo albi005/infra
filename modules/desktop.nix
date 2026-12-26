@@ -434,6 +434,7 @@ in
       cantarell-fonts # GNOME font
       cascadia-code
       corefonts
+      material-symbols
       nerd-fonts.caskaydia-cove
       nerd-fonts.symbols-only
       roboto

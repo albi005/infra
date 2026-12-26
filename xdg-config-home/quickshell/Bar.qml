@@ -41,10 +41,10 @@ Scope {
     readonly property int audioPercent: audioReady ? Math.round(audioSink.audio.volume * 100) : 0
 
     function volumeIcon() {
-        if (audioMuted || audioPercent <= 0) return "󰝟"
-        if (audioPercent < 34) return "󰕿"
-        if (audioPercent < 67) return "󰖀"
-        return "󰕾"
+        if (audioMuted) return "volume_off"
+        if (audioPercent <= 0) return "volume_mute"
+        if (audioPercent < 50) return "volume_down"
+        return "volume_up"
     }
 
     function adjustVolume(delta) {
@@ -61,10 +61,15 @@ Scope {
     function batteryIcon() {
         if (!hasBattery) return ""
         if (battery.state === UPowerDeviceState.Charging || battery.state === UPowerDeviceState.FullyCharged)
-            return "󰂄"
-        const icons = ["󰂎", "󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"]
-        const idx = Math.max(0, Math.min(10, Math.round(batteryPercent / 10)))
-        return icons[idx]
+            return "battery_charging_full"
+        if (batteryPercent <= 10) return "battery_0_bar"
+        if (batteryPercent <= 25) return "battery_1_bar"
+        if (batteryPercent <= 40) return "battery_2_bar"
+        if (batteryPercent <= 55) return "battery_3_bar"
+        if (batteryPercent <= 70) return "battery_4_bar"
+        if (batteryPercent <= 85) return "battery_5_bar"
+        if (batteryPercent <= 95) return "battery_6_bar"
+        return "battery_full"
     }
 
     // Active MPRIS player (prefer playing, else first available)
@@ -122,8 +127,14 @@ Scope {
                 if (!all) return []
                 const monName = hyprMonitor ? hyprMonitor.name : screen.name
                 return all
-                    .filter(w => w.id > 0 && w.monitor && w.monitor.name === monName)
-                    .sort((a, b) => a.id - b.id)
+                    .filter(w => !w.name.startsWith("special:") && w.monitor && w.monitor.name === monName)
+                    .sort((a, b) => {
+                        const aNum = /^[0-9]+$/.test(a.name)
+                        const bNum = /^[0-9]+$/.test(b.name)
+                        if (aNum && bNum) return Number(a.name) - Number(b.name)
+                        if (aNum !== bNum) return aNum ? -1 : 1
+                        return a.name.localeCompare(b.name)
+                    })
             }
 
             // Subtle hairline border along bottom edge
@@ -141,7 +152,7 @@ Scope {
             Row {
                 anchors {
                     left: parent.left
-                    leftMargin: 10
+                    leftMargin: 8
                     verticalCenter: parent.verticalCenter
                 }
                 spacing: 8
@@ -155,17 +166,17 @@ Scope {
 
                     BarIconButton {
                         visible: root.activePlayer && root.activePlayer.canGoPrevious
-                        glyph: "󰒮"
+                        iconName: "skip_previous"
                         onClicked: root.activePlayer.previous()
                     }
                     BarIconButton {
                         visible: root.activePlayer && root.activePlayer.canTogglePlaying
-                        glyph: (root.activePlayer && root.activePlayer.playbackState === MprisPlaybackState.Playing) ? "󰏤" : "󰐊"
+                        iconName: (root.activePlayer && root.activePlayer.playbackState === MprisPlaybackState.Playing) ? "pause" : "play_arrow"
                         onClicked: root.activePlayer.togglePlaying()
                     }
                     BarIconButton {
                         visible: root.activePlayer && root.activePlayer.canGoNext
-                        glyph: "󰒭"
+                        iconName: "skip_next"
                         onClicked: root.activePlayer.next()
                     }
                 }
@@ -182,21 +193,15 @@ Scope {
                         anchors.verticalCenter: parent.verticalCenter
                         spacing: 8
 
-                        Text {
+                        BarText {
                             visible: text !== ""
                             text: (root.activePlayer && root.activePlayer.trackArtist) ? root.activePlayer.trackArtist : ""
                             color: Qt.rgba(Theme.text.r, Theme.text.g, Theme.text.b, 0.6)
-                            font.family: Theme.fontSans
-                            font.pixelSize: 13
-                            font.bold: true
                         }
-                        Text {
+                        BarText {
                             visible: text !== ""
                             text: (root.activePlayer && root.activePlayer.trackTitle) ? root.activePlayer.trackTitle : ""
                             color: Theme.text
-                            font.family: Theme.fontSans
-                            font.pixelSize: 13
-                            font.bold: true
                         }
                     }
 
@@ -218,7 +223,7 @@ Scope {
                 }
             }
 
-            // Center: Workspaces (AGS style: bold label + 2px bottom accent underline on focused)
+            // Center: Workspaces (exact AGS tab indicator: bold label + 2px bottom accent underline on focused)
             Row {
                 anchors.centerIn: parent
                 spacing: 2
@@ -237,14 +242,11 @@ Scope {
                             color: wsMa.containsMouse ? Qt.rgba(Theme.surface0.r, Theme.surface0.g, Theme.surface0.b, 0.55) : "transparent"
                         }
 
-                        Text {
+                        BarText {
                             id: wsLabel
                             anchors.centerIn: parent
                             text: modelData.name
                             color: isFocused ? Theme.text : Theme.subtext0
-                            font.family: Theme.fontSans
-                            font.pixelSize: 13
-                            font.bold: true
                         }
 
                         Rectangle {
@@ -297,6 +299,8 @@ Scope {
                                 anchors.centerIn: parent
                                 width: 16
                                 height: 16
+                                sourceSize.width: 16
+                                sourceSize.height: 16
                                 source: modelData.icon
                                 smooth: true
                             }
@@ -321,28 +325,24 @@ Scope {
                 // Volume (click mute, scroll +/- 5%)
                 Item {
                     visible: root.audioReady
-                    implicitWidth: volRow.implicitWidth + 8
+                    implicitWidth: volRow.implicitWidth + 6
                     implicitHeight: Theme.barHeight
                     anchors.verticalCenter: parent.verticalCenter
 
                     Row {
                         id: volRow
                         anchors.centerIn: parent
-                        spacing: 6
+                        spacing: 5
 
-                        Text {
-                            text: root.volumeIcon()
+                        MaterialIcon {
+                            iconName: root.volumeIcon()
+                            iconSize: 17
                             color: root.audioMuted ? Theme.overlay0 : Theme.text
-                            font.family: Theme.fontMono
-                            font.pixelSize: 13
                             anchors.verticalCenter: parent.verticalCenter
                         }
-                        Text {
+                        BarText {
                             text: root.audioPercent + "%"
                             color: root.audioMuted ? Theme.overlay0 : Theme.text
-                            font.family: Theme.fontSans
-                            font.pixelSize: 13
-                            font.bold: true
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
@@ -364,22 +364,18 @@ Scope {
                 // Battery (laptops only)
                 Row {
                     visible: root.hasBattery
-                    spacing: 5
+                    spacing: 4
                     anchors.verticalCenter: parent.verticalCenter
 
-                    Text {
-                        text: root.batteryIcon()
+                    MaterialIcon {
+                        iconName: root.batteryIcon()
+                        iconSize: 17
                         color: root.batteryPercent <= 15 ? Theme.red : (root.batteryPercent <= 25 ? Theme.yellow : Theme.text)
-                        font.family: Theme.fontMono
-                        font.pixelSize: 13
                         anchors.verticalCenter: parent.verticalCenter
                     }
-                    Text {
+                    BarText {
                         text: root.batteryPercent + "%"
                         color: root.batteryPercent <= 15 ? Theme.red : Theme.text
-                        font.family: Theme.fontSans
-                        font.pixelSize: 13
-                        font.bold: true
                         anchors.verticalCenter: parent.verticalCenter
                     }
                 }
@@ -405,22 +401,22 @@ Scope {
                         anchors.centerIn: parent
                         spacing: 4
 
-                        Text {
-                            text: root.notifications.dnd ? "󰂛" : "󰂚"
+                        MaterialIcon {
+                            iconName: root.notifications.dnd
+                                ? "notifications_off"
+                                : (root.notifications.count > 0 ? "notifications_active" : "notifications")
+                            iconSize: 17
+                            filled: root.notifications.count > 0 && !root.notifications.dnd
                             color: root.notifications.dnd
                                 ? Theme.overlay0
                                 : (root.notifications.count > 0 ? Theme.yellow : Theme.subtext1)
-                            font.family: Theme.fontMono
-                            font.pixelSize: 13
                             anchors.verticalCenter: parent.verticalCenter
                         }
-                        Text {
+                        BarText {
                             visible: root.notifications.count > 0
                             text: String(root.notifications.count)
                             color: root.notifications.dnd ? Theme.overlay0 : Theme.yellow
-                            font.family: Theme.fontSans
                             font.pixelSize: 12
-                            font.bold: true
                             anchors.verticalCenter: parent.verticalCenter
                         }
                     }
@@ -441,20 +437,37 @@ Scope {
                 }
 
                 // Clock
-                Text {
+                BarText {
                     text: root.clockText
                     color: Theme.text
-                    font.family: Theme.fontSans
-                    font.pixelSize: 13
-                    font.bold: true
                     anchors.verticalCenter: parent.verticalCenter
                 }
             }
         }
     }
 
+    component BarText: Text {
+        renderType: Text.NativeRendering
+        font.family: Theme.fontSans
+        font.pixelSize: 13
+        font.weight: Font.Bold
+        font.hintingPreference: Font.PreferFullHinting
+    }
+
+    component MaterialIcon: Text {
+        property string iconName: ""
+        property int iconSize: 18
+        property bool filled: true
+        text: iconName
+        renderType: Text.NativeRendering
+        font.family: Theme.fontIcons
+        font.pixelSize: iconSize
+        font.hintingPreference: Font.PreferFullHinting
+        font.variableAxes: ({ "FILL": filled ? 1 : 0, "wght": 500, "opsz": iconSize })
+    }
+
     component BarIconButton: Item {
-        property string glyph: ""
+        property string iconName: ""
         signal clicked()
         width: 24
         height: Theme.barHeight
@@ -469,12 +482,11 @@ Scope {
             color: btnMa.containsMouse ? Theme.surface0 : "transparent"
         }
 
-        Text {
+        MaterialIcon {
             anchors.centerIn: parent
-            text: parent.glyph
+            iconName: parent.iconName
+            iconSize: 18
             color: Theme.text
-            font.family: Theme.fontMono
-            font.pixelSize: 13
         }
 
         MouseArea {

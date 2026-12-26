@@ -207,10 +207,12 @@ Scope {
 
                     Text {
                         text: root.count > 0 ? ("Notifications (" + root.count + ")") : "Notifications"
+                        renderType: Text.NativeRendering
                         color: Theme.text
                         font.family: Theme.fontSans
                         font.pixelSize: 14
                         font.bold: true
+                        font.hintingPreference: Font.PreferFullHinting
                         Layout.fillWidth: true
                     }
 
@@ -224,11 +226,13 @@ Scope {
                         Text {
                             id: dndLabel
                             anchors.centerIn: parent
+                            renderType: Text.NativeRendering
                             text: root.dnd ? "DND On" : "DND"
                             color: root.dnd ? Theme.crust : Theme.subtext1
                             font.family: Theme.fontSans
                             font.pixelSize: 12
                             font.bold: true
+                            font.hintingPreference: Font.PreferFullHinting
                         }
 
                         MouseArea {
@@ -249,11 +253,13 @@ Scope {
                         Text {
                             id: clearLabel
                             anchors.centerIn: parent
+                            renderType: Text.NativeRendering
                             text: "Clear"
                             color: Theme.text
                             font.family: Theme.fontSans
                             font.pixelSize: 12
                             font.bold: true
+                            font.hintingPreference: Font.PreferFullHinting
                         }
 
                         MouseArea {
@@ -274,9 +280,12 @@ Scope {
 
                         Text {
                             anchors.centerIn: parent
-                            text: "✕"
+                            renderType: Text.NativeRendering
+                            text: "close"
                             color: Theme.subtext0
-                            font.pixelSize: 12
+                            font.family: Theme.fontIcons
+                            font.pixelSize: 16
+                            font.hintingPreference: Font.PreferFullHinting
                         }
 
                         MouseArea {
@@ -296,10 +305,12 @@ Scope {
                     Layout.topMargin: 14
                     Layout.bottomMargin: 18
                     horizontalAlignment: Text.AlignHCenter
+                    renderType: Text.NativeRendering
                     text: root.dnd ? "Do Not Disturb is enabled" : "No notifications"
                     color: Theme.overlay0
                     font.family: Theme.fontSans
                     font.pixelSize: 13
+                    font.hintingPreference: Font.PreferFullHinting
                 }
 
                 // History list (newest first)
@@ -413,11 +424,13 @@ Scope {
 
                         Text {
                             anchors.centerIn: parent
-                            text: card.critical ? "!" : "󰂚"
+                            renderType: Text.NativeRendering
+                            text: card.critical ? "error" : "notifications"
                             color: card.critical ? Theme.red : Theme.blue
-                            font.family: Theme.fontMono
-                            font.pixelSize: 18
-                            font.bold: true
+                            font.family: Theme.fontIcons
+                            font.pixelSize: 22
+                            font.hintingPreference: Font.PreferFullHinting
+                            font.variableAxes: ({ "FILL": 1, "wght": 500, "opsz": 22 })
                         }
                     }
                 }
@@ -431,22 +444,26 @@ Scope {
                         spacing: 6
 
                         Text {
+                            renderType: Text.NativeRendering
                             text: (card.notif && card.notif.appName) ? card.notif.appName : ""
                             visible: text !== ""
                             color: card.critical ? Theme.red : Theme.subtext0
                             font.family: Theme.fontSans
                             font.pixelSize: 11
                             font.bold: true
+                            font.hintingPreference: Font.PreferFullHinting
                             elide: Text.ElideRight
                             Layout.fillWidth: true
                         }
 
                         Text {
+                            renderType: Text.NativeRendering
                             text: card.timestamp
                             visible: text !== ""
                             color: Theme.overlay0
                             font.family: Theme.fontMono
                             font.pixelSize: 11
+                            font.hintingPreference: Font.PreferFullHinting
                         }
 
                         Rectangle {
@@ -457,9 +474,12 @@ Scope {
 
                             Text {
                                 anchors.centerIn: parent
-                                text: "✕"
+                                renderType: Text.NativeRendering
+                                text: "close"
                                 color: Theme.overlay0
-                                font.pixelSize: 10
+                                font.family: Theme.fontIcons
+                                font.pixelSize: 14
+                                font.hintingPreference: Font.PreferFullHinting
                             }
 
                             MouseArea {
@@ -474,11 +494,13 @@ Scope {
 
                     Text {
                         Layout.fillWidth: true
+                        renderType: Text.NativeRendering
                         text: card.notif ? card.notif.summary : ""
                         color: Theme.text
                         font.family: Theme.fontSans
                         font.pixelSize: 13
                         font.bold: true
+                        font.hintingPreference: Font.PreferFullHinting
                         wrapMode: Text.Wrap
                         maximumLineCount: 2
                         elide: Text.ElideRight
@@ -487,10 +509,12 @@ Scope {
                     Text {
                         Layout.fillWidth: true
                         visible: text !== ""
+                        renderType: Text.NativeRendering
                         text: card.notif ? card.notif.body : ""
                         color: Theme.subtext1
                         font.family: Theme.fontSans
                         font.pixelSize: 12
+                        font.hintingPreference: Font.PreferFullHinting
                         wrapMode: Text.Wrap
                         maximumLineCount: 4
                         elide: Text.ElideRight
@@ -516,11 +540,13 @@ Scope {
 
                         Text {
                             anchors.centerIn: parent
+                            renderType: Text.NativeRendering
                             text: modelData.text
                             color: Theme.text
                             font.family: Theme.fontSans
                             font.pixelSize: 12
                             font.bold: true
+                            font.hintingPreference: Font.PreferFullHinting
                             elide: Text.ElideRight
                             width: parent.width - 12
                             horizontalAlignment: Text.AlignHCenter

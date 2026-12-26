@@ -24,5 +24,6 @@ QtObject {
 
     readonly property string fontSans: "Cantarell"
     readonly property string fontMono: "Cascadia Code"
-    readonly property int barHeight: 28
+    readonly property string fontIcons: "Material Symbols Rounded"
+    readonly property int barHeight: 27
 }
