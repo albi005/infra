@@ -4,7 +4,7 @@ import Gtk from "gi://Gtk?version=4.0"
 import GLib from "gi://GLib"
 import { createState } from "gnim"
 import shellApp from "../lib/app"
-import { execAsync } from "../lib/utils"
+import { execAsync, onPress } from "../lib/utils"
 import { notificationState } from "./Notifications"
 
 const [quickOpen, setQuickOpen] = createState(false)
@@ -89,15 +89,6 @@ export function QuickMenu() {
     }
   }
 
-  const setupNightlightRightClick = (btn: Gtk.Button) => {
-    const rightClick = new Gtk.GestureClick()
-    rightClick.set_button(Gdk.BUTTON_SECONDARY)
-    rightClick.connect("released", () => {
-      void cycleNightlight()
-    })
-    btn.add_controller(rightClick)
-  }
-
   return (
     <window
       $={setupEscape}
@@ -124,9 +115,11 @@ export function QuickMenu() {
         {/* Quick toggles */}
         <box class="quick-grid" spacing={8} homogeneous>
           <button
-            $={setupNightlightRightClick}
             class={nightlightStatus((s) => `quick-tile${s !== "off" ? " active" : ""}`)}
-            onClicked={() => void toggleNightlight()}
+            $={onPress({
+              primary: () => void toggleNightlight(),
+              secondary: () => void cycleNightlight(),
+            })}
             tooltipText="Left-click: toggle • Right-click: cycle temp"
           >
             <box spacing={6} halign={Gtk.Align.CENTER}>
@@ -141,7 +134,7 @@ export function QuickMenu() {
 
           <button
             class={notificationState.dnd((d) => `quick-tile${d ? " active" : ""}`)}
-            onClicked={() => notificationState.toggleDnd()}
+            $={onPress(() => notificationState.toggleDnd())}
           >
             <box spacing={6} halign={Gtk.Align.CENTER}>
               <label
@@ -159,7 +152,7 @@ export function QuickMenu() {
         <box class="power-row" spacing={6} homogeneous>
           <button
             class="power-btn"
-            onClicked={() => runDetached(["sh", "-c", "pidof hyprlock || hyprlock"])}
+            $={onPress(() => runDetached(["sh", "-c", "pidof hyprlock || hyprlock"]))}
             tooltipText="Lock screen"
           >
             <box spacing={4} halign={Gtk.Align.CENTER}>
@@ -170,7 +163,7 @@ export function QuickMenu() {
 
           <button
             class="power-btn"
-            onClicked={() => runDetached(["systemctl", "suspend"])}
+            $={onPress(() => runDetached(["systemctl", "suspend"]))}
             tooltipText="Suspend"
           >
             <box spacing={4} halign={Gtk.Align.CENTER}>
@@ -181,7 +174,7 @@ export function QuickMenu() {
 
           <button
             class={confirmAction((a) => `power-btn${a === "reboot" ? " confirm" : ""}`)}
-            onClicked={() => triggerPower("reboot")}
+            $={onPress(() => triggerPower("reboot"))}
             tooltipText="Reboot (click twice to confirm)"
           >
             <box spacing={4} halign={Gtk.Align.CENTER}>
@@ -192,7 +185,7 @@ export function QuickMenu() {
 
           <button
             class={confirmAction((a) => `power-btn danger${a === "poweroff" ? " confirm" : ""}`)}
-            onClicked={() => triggerPower("poweroff")}
+            $={onPress(() => triggerPower("poweroff"))}
             tooltipText="Power off (click twice to confirm)"
           >
             <box spacing={4} halign={Gtk.Align.CENTER}>

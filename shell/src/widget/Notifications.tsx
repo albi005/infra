@@ -6,6 +6,7 @@ import Pango from "gi://Pango"
 import AstalNotifd from "gi://AstalNotifd"
 import { Accessor, createBinding, createComputed, createState, For, onCleanup } from "gnim"
 import shellApp from "../lib/app"
+import { bindPress, onPress } from "../lib/utils"
 
 const notifd = AstalNotifd.get_default()
 
@@ -193,15 +194,7 @@ function NotificationCard({ notification: n, isToast }: CardProps) {
     }
 
     // Middle-click (wheel click) or right-click anywhere on the card dismisses it
-    const click = new Gtk.GestureClick()
-    click.set_button(0)
-    click.connect("released", () => {
-      const btn = click.get_current_button()
-      if (btn === Gdk.BUTTON_MIDDLE || btn === Gdk.BUTTON_SECONDARY) {
-        dismiss()
-      }
-    })
-    box.add_controller(click)
+    bindPress(box, { secondary: dismiss, middle: dismiss })
 
     onCleanup(clearTimer)
   }
@@ -255,7 +248,7 @@ function NotificationCard({ notification: n, isToast }: CardProps) {
             {timestamp !== "" && <label class="notif-time" label={timestamp} />}
             <button
               class="notif-close-btn"
-              onClicked={dismiss}
+              $={onPress(dismiss)}
               valign={Gtk.Align.CENTER}
               tooltipText="Dismiss"
             >
@@ -298,11 +291,11 @@ function NotificationCard({ notification: n, isToast }: CardProps) {
             <button
               class="notif-action-btn"
               hexpand
-              onClicked={() => {
+              $={onPress(() => {
                 n.invoke(action.id)
                 if (isToast) removePopup(n.id)
                 if (!n.resident) n.dismiss()
-              }}
+              })}
             >
               <label label={action.label} ellipsize={Pango.EllipsizeMode.END} />
             </button>
@@ -404,20 +397,20 @@ export function NotificationDrawer() {
           />
           <button
             class={dnd((isDnd) => `drawer-pill${isDnd ? " active" : ""}`)}
-            onClicked={toggleDnd}
+            $={onPress(toggleDnd)}
           >
             <label label={dnd((isDnd) => (isDnd ? "DND On" : "DND"))} />
           </button>
           <button
             class="drawer-pill"
             visible={count((c) => c > 0)}
-            onClicked={clearAll}
+            $={onPress(clearAll)}
           >
             <label label="Clear" />
           </button>
           <button
             class="drawer-close-btn"
-            onClicked={closeDrawer}
+            $={onPress(closeDrawer)}
             tooltipText="Close"
           >
             <label class="icon drawer-close-icon" label="close" />

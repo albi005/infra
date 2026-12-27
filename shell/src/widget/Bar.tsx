@@ -10,7 +10,7 @@ import AstalWp from "gi://AstalWp"
 import { createBinding, createComputed, For, onCleanup, With } from "gnim"
 import shellApp from "../lib/app"
 import { getHyprland } from "../lib/hyprland"
-import { createPoll, execAsync } from "../lib/utils"
+import { bindPress, createPoll, execAsync, onPress } from "../lib/utils"
 import { notificationState } from "./Notifications"
 import { quickMenuState } from "./QuickMenu"
 
@@ -88,7 +88,7 @@ function MediaLeft({
           const showControls = monitorIndex === 0
           const showLabel = !isMultiMonitor || monitorIndex > 0
 
-          const setupScroll = (btn: Gtk.Button) => {
+          const setupLabel = (btn: Gtk.Button) => {
             const scroll = new Gtk.EventControllerScroll({
               flags: Gtk.EventControllerScrollFlags.VERTICAL,
             })
@@ -98,6 +98,9 @@ function MediaLeft({
               return true
             })
             btn.add_controller(scroll)
+            bindPress(btn, () => {
+              if (player.canControl) player.play_pause()
+            })
           }
 
           return (
@@ -107,14 +110,14 @@ function MediaLeft({
                   <button
                     class="bar-btn media-btn"
                     visible={canPrev}
-                    onClicked={() => player.previous()}
+                    $={onPress(() => player.previous())}
                   >
                     <label class="icon media-icon" label="skip_previous" />
                   </button>
                   <button
                     class="bar-btn media-btn"
                     visible={canControl}
-                    onClicked={() => player.play_pause()}
+                    $={onPress(() => player.play_pause())}
                   >
                     <label
                       class="icon media-icon"
@@ -126,7 +129,7 @@ function MediaLeft({
                   <button
                     class="bar-btn media-btn"
                     visible={canNext}
-                    onClicked={() => player.next()}
+                    $={onPress(() => player.next())}
                   >
                     <label class="icon media-icon" label="skip_next" />
                   </button>
@@ -135,12 +138,9 @@ function MediaLeft({
 
               {showLabel && (
                 <button
-                  $={setupScroll}
+                  $={setupLabel}
                   class="bar-btn media-label-btn"
                   visible={createComputed([artist, title], (a, t) => Boolean(a || t))}
-                  onClicked={() => {
-                    if (player.canControl) player.play_pause()
-                  }}
                 >
                   <box spacing={8}>
                     <label
@@ -183,7 +183,7 @@ function Workspaces({ monitorName }: { monitorName: string }) {
           return (
             <button
               class={isFocused((f) => `bar-btn ws-btn${f ? " focused" : ""}`)}
-              onClicked={() => hyprland.focusWorkspace(ws)}
+              $={onPress(() => hyprland.focusWorkspace(ws))}
             >
               <label class="ws-label" label={ws.name} />
             </button>
@@ -215,21 +215,19 @@ function TrayButton({ item }: { item: AstalTray.TrayItem }) {
       }
     })
 
-    const rightClick = new Gtk.GestureClick()
-    rightClick.set_button(Gdk.BUTTON_SECONDARY)
-    rightClick.connect("released", () => {
-      if (item.menuModel) {
-        popover.popup()
-      }
-    })
-    btn.add_controller(rightClick)
-
-    btn.connect("clicked", () => {
-      if (item.isMenu && item.menuModel) {
-        popover.popup()
-      } else {
-        item.activate(0, 0)
-      }
+    bindPress(btn, {
+      primary: () => {
+        if (item.isMenu && item.menuModel) {
+          popover.popup()
+        } else {
+          item.activate(0, 0)
+        }
+      },
+      secondary: () => {
+        if (item.menuModel) {
+          popover.popup()
+        }
+      },
     })
 
     onCleanup(() => {
@@ -282,7 +280,7 @@ function Volume() {
   )
   const label = volume((v) => `${Math.round(v * 100)}%`)
 
-  const setupInteractions = (btn: Gtk.Widget) => {
+  const setupInteractions = (btn: Gtk.MenuButton) => {
     const scroll = new Gtk.EventControllerScroll({
       flags: Gtk.EventControllerScrollFlags.VERTICAL,
     })
@@ -294,12 +292,16 @@ function Volume() {
     })
     btn.add_controller(scroll)
 
-    const quickMute = new Gtk.GestureClick()
-    quickMute.set_button(Gdk.BUTTON_SECONDARY)
-    quickMute.connect("released", () => {
-      speaker.mute = !speaker.mute
+    const toggle = btn.get_first_child() ?? btn
+    bindPress(toggle, {
+      primary: () => {
+        if (btn.active) btn.popdown()
+        else btn.popup()
+      },
+      secondary: () => {
+        speaker.mute = !speaker.mute
+      },
     })
-    btn.add_controller(quickMute)
   }
 
   return (
@@ -323,9 +325,9 @@ function Volume() {
           <box spacing={8} valign={Gtk.Align.CENTER}>
             <button
               class={muted((m) => `audio-mute-btn${m ? " muted" : ""}`)}
-              onClicked={() => {
+              $={onPress(() => {
                 speaker.mute = !speaker.mute
-              }}
+              })}
               tooltipText="Toggle mute"
             >
               <label class="icon audio-pop-icon" label={icon} />
@@ -357,7 +359,7 @@ function Volume() {
                 return (
                   <button
                     class={isDef((d) => `audio-sink-btn${d ? " active" : ""}`)}
-                    onClicked={() => sink.set_is_default(true)}
+                    $={onPress(() => sink.set_is_default(true))}
                   >
                     <box spacing={6}>
                       <label
@@ -382,9 +384,9 @@ function Volume() {
             {mic && micMuted && (
               <button
                 class={micMuted((m) => `audio-footer-btn${m ? " muted" : ""}`)}
-                onClicked={() => {
+                $={onPress(() => {
                   mic.mute = !mic.mute
-                }}
+                })}
               >
                 <box spacing={5} halign={Gtk.Align.CENTER}>
                   <label
@@ -397,9 +399,9 @@ function Volume() {
             )}
             <button
               class="audio-footer-btn"
-              onClicked={() => {
+              $={onPress(() => {
                 void execAsync(["pavucontrol"]).catch(() => void 0)
-              }}
+              })}
             >
               <box spacing={5} halign={Gtk.Align.CENTER}>
                 <label class="icon audio-footer-icon" label="tune" />
@@ -451,21 +453,16 @@ function NotificationBell() {
     c > 0 && !isDnd ? "icon bell-icon" : "icon icon-outline bell-icon",
   )
 
-  const setupRightClick = (btn: Gtk.Button) => {
-    const rightClick = new Gtk.GestureClick()
-    rightClick.set_button(Gdk.BUTTON_SECONDARY)
-    rightClick.connect("released", () => toggleDnd())
-    btn.add_controller(rightClick)
-  }
-
   return (
     <button
-      $={setupRightClick}
       class={bellClass}
-      onClicked={() => {
-        quickMenuState.close()
-        toggleDrawer()
-      }}
+      $={onPress({
+        primary: () => {
+          quickMenuState.close()
+          toggleDrawer()
+        },
+        secondary: toggleDnd,
+      })}
       tooltipText="Notifications (Right-click: DND)"
     >
       <box spacing={4}>
@@ -484,7 +481,7 @@ function Clock() {
   return (
     <button
       class={quickMenuState.open((open) => `bar-btn clock-btn${open ? " open" : ""}`)}
-      onClicked={() => quickMenuState.toggle()}
+      $={onPress(() => quickMenuState.toggle())}
       tooltipText="Calendar, Quick Controls & Power (SUPER+X)"
     >
       <label class="bar-text clock-label" label={clockText} />
