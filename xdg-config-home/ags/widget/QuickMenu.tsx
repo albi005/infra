@@ -153,29 +153,6 @@ export function QuickMenu() {
           </button>
         </box>
 
-        {/* Tools */}
-        <box class="quick-grid" spacing={8} homogeneous>
-          <button
-            class="quick-tile"
-            onClicked={() => runDetached(["hyprpicker", "-a"])}
-          >
-            <box spacing={6} halign={Gtk.Align.CENTER}>
-              <label class="icon quick-tile-icon" label="colorize" />
-              <label label="Color Picker" />
-            </box>
-          </button>
-
-          <button
-            class="quick-tile"
-            onClicked={() => runDetached(["imgopt", "--capture"])}
-          >
-            <box spacing={6} halign={Gtk.Align.CENTER}>
-              <label class="icon quick-tile-icon" label="crop" />
-              <label label="Image Opt" />
-            </box>
-          </button>
-        </box>
-
         {/* Power actions (Reboot / Power Off require a confirmation click) */}
         <box class="power-row" spacing={6} homogeneous>
           <button

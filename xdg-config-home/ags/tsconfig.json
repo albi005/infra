@@ -8,18 +8,6 @@
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
     "jsxImportSource": "ags/gtk4",
-    "paths": {
-      "ags": ["./node_modules/ags/lib/index.ts", "../../.local/share/ags/lib/index.ts"],
-      "ags/*": ["./node_modules/ags/lib/*", "../../.local/share/ags/lib/*"],
-      "gnim": [
-        "./node_modules/gnim/dist/index.ts",
-        "../../.local/share/ags/node_modules/gnim/dist/index.ts"
-      ],
-      "gnim/*": [
-        "./node_modules/gnim/dist/*",
-        "../../.local/share/ags/node_modules/gnim/dist/*"
-      ]
-    },
     "skipLibCheck": true,
     "noEmit": true
   }

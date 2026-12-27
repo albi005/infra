@@ -191,10 +191,15 @@ function NotificationCard({ notification: n, isToast }: CardProps) {
       startTimer()
     }
 
-    // Right-click anywhere on the card dismisses it
+    // Middle-click (wheel click) or right-click anywhere on the card dismisses it
     const click = new Gtk.GestureClick()
-    click.set_button(3)
-    click.connect("released", () => dismiss())
+    click.set_button(0)
+    click.connect("released", () => {
+      const btn = click.get_current_button()
+      if (btn === Gdk.BUTTON_MIDDLE || btn === Gdk.BUTTON_SECONDARY) {
+        dismiss()
+      }
+    })
     box.add_controller(click)
 
     onCleanup(clearTimer)
