@@ -6,8 +6,6 @@
 
 # include
 !/.gitignore
-!/ags/
-!/ags/**
 !/alacritty/
 !/alacritty/**
 !/albert/
@@ -27,8 +25,6 @@
 !/mimeapps.list
 
 # exclude (generated/runtime files inside whitelisted directories)
-ags/@girs/
-ags/node_modules/
 albert/config.lock
 hypr/host.lua
 hypr/hypridle.conf

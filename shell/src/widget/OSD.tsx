@@ -1,14 +1,15 @@
-import app from "ags/gtk4/app"
-import { Astal, Gtk } from "ags/gtk4"
+import Astal from "gi://Astal?version=4.0"
+import Gtk from "gi://Gtk?version=4.0"
 import GLib from "gi://GLib"
 import AstalWp from "gi://AstalWp"
-import { createState } from "ags"
-import { execAsync } from "ags/process"
+import { createState } from "gnim"
+import shellApp from "../lib/app"
+import { execAsync } from "../lib/utils"
 
 interface OsdState {
   icon: string
   label: string
-  percent: number | null // 0..100, or null to hide bar
+  percent: number | null
   muted: boolean
 }
 
@@ -46,7 +47,6 @@ function speakerIcon(muted: boolean, pct: number): string {
 export async function showBrightnessOsd() {
   try {
     const out = await execAsync(["brightnessctl", "-m"])
-    // Format: device,class,cur,pct%,max
     const parts = out.trim().split(",")
     const pctStr = (parts[3] ?? "").replace("%", "")
     const pct = Math.max(0, Math.min(100, Number.parseInt(pctStr, 10) || 0))
@@ -59,7 +59,7 @@ export async function showBrightnessOsd() {
       muted: false,
     })
   } catch {
-    // Desktops without a backlight device simply ignore brightness OSD
+    // Desktops without a backlight device ignore brightness OSD
   }
 }
 
@@ -85,7 +85,6 @@ function hookAudioOsd() {
   const speaker = wp?.audio?.defaultSpeaker
   if (!speaker) return
 
-  // Ignore initial PipeWire settle events right after AGS starts
   let armed = false
   GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1200, () => {
     armed = true
@@ -114,8 +113,8 @@ export function OSD() {
 
   return (
     <window
-      name="ags-osd"
-      namespace="ags-osd"
+      name="shell-osd"
+      namespace="shell-osd"
       class="osd-window"
       layer={Astal.Layer.OVERLAY}
       exclusivity={Astal.Exclusivity.IGNORE}
@@ -123,7 +122,7 @@ export function OSD() {
       anchor={BOTTOM}
       marginBottom={64}
       visible={visible}
-      application={app}
+      application={shellApp.gtkApp}
     >
       <box class={osd((s) => `osd-pill${s.muted ? " muted" : ""}`)} spacing={12} valign={Gtk.Align.CENTER}>
         <label class="icon osd-icon" label={osd((s) => s.icon)} />

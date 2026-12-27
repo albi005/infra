@@ -44,9 +44,9 @@
     bootvine.url = "git+https://codeberg.org/wvhulle/bootvine";
     bootvine.inputs.nixpkgs.follows = "nixos-unstable";
 
-    # desktop shell (Astal + GTK4 + Gnim TSX)
-    ags.url = "github:aylur/ags";
-    ags.inputs.nixpkgs.follows = "nixos-2611";
+    # GTK4 layer-shell & desktop protocol libraries (notifd, mpris, wireplumber, battery, tray)
+    astal.url = "github:aylur/astal";
+    astal.inputs.nixpkgs.follows = "nixos-2611";
 
     # pull-based NixOS GitOps deployment daemon
     comin.url = "github:nlewo/comin";

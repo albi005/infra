@@ -7,8 +7,13 @@
     "lib": ["ES2023"],
     "moduleResolution": "Bundler",
     "jsx": "react-jsx",
-    "jsxImportSource": "ags/gtk4",
+    "jsxImportSource": "shell-jsx",
+    "paths": {
+      "shell-jsx/jsx-runtime": ["./src/jsx/jsx-runtime.ts"],
+      "shell-jsx/jsx-dev-runtime": ["./src/jsx/jsx-runtime.ts"]
+    },
     "skipLibCheck": true,
     "noEmit": true
-  }
+  },
+  "include": ["src/**/*", "@girs/**/*"]
 }

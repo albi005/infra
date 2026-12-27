@@ -1,8 +1,10 @@
-import app from "ags/gtk4/app"
-import { Astal, Gdk, Gtk } from "ags/gtk4"
+import Astal from "gi://Astal?version=4.0"
+import Gdk from "gi://Gdk?version=4.0"
+import Gtk from "gi://Gtk?version=4.0"
 import GLib from "gi://GLib"
-import { createState } from "ags"
-import { execAsync } from "ags/process"
+import { createState } from "gnim"
+import shellApp from "../lib/app"
+import { execAsync } from "../lib/utils"
 import { notificationState } from "./Notifications"
 
 const [quickOpen, setQuickOpen] = createState(false)
@@ -89,7 +91,7 @@ export function QuickMenu() {
 
   const setupNightlightRightClick = (btn: Gtk.Button) => {
     const rightClick = new Gtk.GestureClick()
-    rightClick.set_button(3)
+    rightClick.set_button(Gdk.BUTTON_SECONDARY)
     rightClick.connect("released", () => {
       void cycleNightlight()
     })
@@ -99,8 +101,8 @@ export function QuickMenu() {
   return (
     <window
       $={setupEscape}
-      name="ags-quick-menu"
-      namespace="ags-notifications"
+      name="shell-quick-menu"
+      namespace="shell-notifications"
       class="drawer-window"
       layer={Astal.Layer.OVERLAY}
       exclusivity={Astal.Exclusivity.IGNORE}
@@ -109,7 +111,7 @@ export function QuickMenu() {
       marginTop={35}
       marginRight={10}
       visible={quickOpen}
-      application={app}
+      application={shellApp.gtkApp}
     >
       <box
         class="drawer-card quick-card"

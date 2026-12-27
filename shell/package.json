@@ -1,0 +1,18 @@
+{
+  "name": "desktop-shell",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "gnim": "1.9.1"
+  },
+  "devDependencies": {
+    "@ts-for-gir/cli": "^5.6.0",
+    "@types/bun": "latest"
+  },
+  "scripts": {
+    "dev": "bun run dev.ts",
+    "types": "bun run scripts/gen-types.ts",
+    "typecheck": "tsc --noEmit",
+    "postinstall": "bun run scripts/gen-types.ts"
+  }
+}

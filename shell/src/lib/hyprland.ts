@@ -1,6 +1,6 @@
 import GLib from "gi://GLib"
 import Gio from "gi://Gio"
-import { createState } from "ags"
+import { createState } from "gnim"
 
 export interface HyprWorkspace {
   address: string

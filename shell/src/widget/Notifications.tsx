@@ -1,9 +1,11 @@
-import app from "ags/gtk4/app"
-import { Astal, Gdk, Gtk } from "ags/gtk4"
+import Astal from "gi://Astal?version=4.0"
+import Gdk from "gi://Gdk?version=4.0"
+import Gtk from "gi://Gtk?version=4.0"
 import GLib from "gi://GLib"
 import Pango from "gi://Pango"
 import AstalNotifd from "gi://AstalNotifd"
-import { Accessor, createBinding, createComputed, createState, For, onCleanup } from "ags"
+import { Accessor, createBinding, createComputed, createState, For, onCleanup } from "gnim"
+import shellApp from "../lib/app"
 
 const notifd = AstalNotifd.get_default()
 
@@ -80,7 +82,6 @@ function resolveIcon(n: AstalNotifd.Notification): ResolvedIcon {
   return { kind: "fallback" }
 }
 
-// Subscribe once to AstalNotifd for live popups
 let subscribed = false
 function ensureSubscribed() {
   if (subscribed) return
@@ -322,8 +323,8 @@ export function NotificationPopups({ suppressed }: { suppressed: Accessor<boolea
 
   return (
     <window
-      name="ags-notifications-toasts"
-      namespace="ags-notifications"
+      name="shell-notifications-toasts"
+      namespace="shell-notifications"
       class="toast-window"
       layer={Astal.Layer.OVERLAY}
       exclusivity={Astal.Exclusivity.IGNORE}
@@ -332,7 +333,7 @@ export function NotificationPopups({ suppressed }: { suppressed: Accessor<boolea
       marginTop={35}
       marginRight={10}
       visible={visible}
-      application={app}
+      application={shellApp.gtkApp}
     >
       <box
         class="toast-stack"
@@ -361,7 +362,7 @@ export function NotificationDrawer() {
     isDnd ? "Do Not Disturb is enabled" : "No notifications",
   )
 
-  const setupEscape = (win: Astal.Window) => {
+  const setupEscape = (win: Gtk.Widget) => {
     const key = new Gtk.EventControllerKey()
     key.connect("key-pressed", (_ctrl, keyval) => {
       if (keyval === Gdk.KEY_Escape) {
@@ -376,8 +377,8 @@ export function NotificationDrawer() {
   return (
     <window
       $={setupEscape}
-      name="ags-notifications-drawer"
-      namespace="ags-notifications"
+      name="shell-notifications-drawer"
+      namespace="shell-notifications"
       class="drawer-window"
       layer={Astal.Layer.OVERLAY}
       exclusivity={Astal.Exclusivity.IGNORE}
@@ -386,7 +387,7 @@ export function NotificationDrawer() {
       marginTop={35}
       marginRight={10}
       visible={drawerOpen}
-      application={app}
+      application={shellApp.gtkApp}
     >
       <box
         class="drawer-card"

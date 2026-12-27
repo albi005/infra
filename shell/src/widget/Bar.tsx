@@ -1,15 +1,16 @@
-import app from "ags/gtk4/app"
-import { Astal, Gdk, Gtk } from "ags/gtk4"
+import Astal from "gi://Astal?version=4.0"
+import Gdk from "gi://Gdk?version=4.0"
+import Gtk from "gi://Gtk?version=4.0"
 import GLib from "gi://GLib"
 import Pango from "gi://Pango"
 import AstalBattery from "gi://AstalBattery"
 import AstalMpris from "gi://AstalMpris"
 import AstalTray from "gi://AstalTray"
 import AstalWp from "gi://AstalWp"
-import { createBinding, createComputed, For, onCleanup, With } from "ags"
-import { createPoll } from "ags/time"
-import { execAsync } from "ags/process"
+import { createBinding, createComputed, For, onCleanup, With } from "gnim"
+import shellApp from "../lib/app"
 import { getHyprland } from "../lib/hyprland"
+import { createPoll, execAsync } from "../lib/utils"
 import { notificationState } from "./Notifications"
 import { quickMenuState } from "./QuickMenu"
 
@@ -18,7 +19,6 @@ const HU_DAYS = ["v.", "h.", "k.", "sze.", "cs.", "p.", "szo."]
 function formatHungarianClock(): string {
   const dt = GLib.DateTime.new_now_local()
   const datePart = dt.format("%Y. %m. %d.") ?? ""
-  // GLib day_of_week: 1 = Monday .. 7 = Sunday -> convert to 0 = Sunday .. 6 = Saturday
   const dayAbbr = HU_DAYS[dt.get_day_of_week() % 7]
   const timePart = dt.format("%H:%M %Z") ?? ""
   return `${datePart}, ${dayAbbr}, ${timePart}`
@@ -216,7 +216,7 @@ function TrayButton({ item }: { item: AstalTray.TrayItem }) {
     })
 
     const rightClick = new Gtk.GestureClick()
-    rightClick.set_button(3)
+    rightClick.set_button(Gdk.BUTTON_SECONDARY)
     rightClick.connect("released", () => {
       if (item.menuModel) {
         popover.popup()
@@ -242,7 +242,11 @@ function TrayButton({ item }: { item: AstalTray.TrayItem }) {
   return (
     <button $={setup} class="bar-btn tray-btn" tooltipMarkup={tooltip((t) => t || "")}>
       <box halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER}>
-        <image visible={gicon((g) => Boolean(g))} gicon={gicon} pixelSize={16} />
+        <image
+          visible={gicon((g) => Boolean(g))}
+          gicon={gicon((g) => g!)}
+          pixelSize={16}
+        />
         <label
           class="icon tray-fallback-icon"
           visible={gicon((g) => !g)}
@@ -290,9 +294,8 @@ function Volume() {
     })
     btn.add_controller(scroll)
 
-    // Middle-click or right-click quick-mutes without opening the popover
     const quickMute = new Gtk.GestureClick()
-    quickMute.set_button(3)
+    quickMute.set_button(Gdk.BUTTON_SECONDARY)
     quickMute.connect("released", () => {
       speaker.mute = !speaker.mute
     })
@@ -450,7 +453,7 @@ function NotificationBell() {
 
   const setupRightClick = (btn: Gtk.Button) => {
     const rightClick = new Gtk.GestureClick()
-    rightClick.set_button(3)
+    rightClick.set_button(Gdk.BUTTON_SECONDARY)
     rightClick.connect("released", () => toggleDnd())
     btn.add_controller(rightClick)
   }
@@ -510,14 +513,14 @@ export default function Bar({
       }}
       visible
       name={`bar-${monitorName}`}
-      namespace="ags-bar"
+      namespace="shell-bar"
       class="bar-window"
       gdkmonitor={gdkmonitor}
       layer={Astal.Layer.BOTTOM}
       exclusivity={Astal.Exclusivity.EXCLUSIVE}
       anchor={TOP | LEFT | RIGHT}
       heightRequest={27}
-      application={app}
+      application={shellApp.gtkApp}
     >
       <centerbox class="bar" hexpand>
         <box $type="start" spacing={0}>

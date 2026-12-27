@@ -24,7 +24,7 @@ end
 
 hl.on('hyprland.start', function()
     hl.exec_cmd'albert'
-    -- ags, hyprpaper, hypridle, hyprsunset, and hyprpolkitagent are managed by Home Manager systemd user services
+    -- desktop-shell, hyprpaper, hypridle, hyprsunset, and hyprpolkitagent are managed by Home Manager systemd user services
     hl.exec_cmd'wl-paste --watch cliphist store'
 end)
 
@@ -125,24 +125,24 @@ hl.config{
 }
 
 hl.layer_rule{
-    name = 'layerrule-ags-bar',
+    name = 'layerrule-shell-bar',
     match = {
-        namespace = 'ags-bar',
+        namespace = 'shell-bar',
     },
     blur = true,
 }
 hl.layer_rule{
-    name = 'layerrule-ags-notifications',
+    name = 'layerrule-shell-notifications',
     match = {
-        namespace = 'ags-notifications',
+        namespace = 'shell-notifications',
     },
     blur = true,
     ignore_alpha = 0,
 }
 hl.layer_rule{
-    name = 'layerrule-ags-osd',
+    name = 'layerrule-shell-osd',
     match = {
-        namespace = 'ags-osd',
+        namespace = 'shell-osd',
     },
     blur = true,
     ignore_alpha = 0,
@@ -273,10 +273,10 @@ hl.bind('SUPER + V',
     hl.dsp.exec_cmd'rofi -modi clipboard:~/.config/hypr/cliphist-rofi-img.sh -show clipboard -show-icons')
 hl.bind('SUPER + W', hl.dsp.exec_cmd(browser))
 hl.bind('SUPER + PERIOD', hl.dsp.exec_cmd'wofi-emoji')
-hl.bind('SUPER + A', hl.dsp.exec_cmd'systemctl --user restart ags.service')
-hl.bind('SUPER + D', hl.dsp.exec_cmd'ags request "notifications toggle"')
-hl.bind('SUPER + SHIFT + D', hl.dsp.exec_cmd'ags request "notifications toggleDnd"')
-hl.bind('SUPER + X', hl.dsp.exec_cmd'ags request "quick toggle"')
+hl.bind('SUPER + A', hl.dsp.exec_cmd'systemctl --user restart desktop-shell.service')
+hl.bind('SUPER + D', hl.dsp.exec_cmd'desktop-shell-ctl notifications toggle')
+hl.bind('SUPER + SHIFT + D', hl.dsp.exec_cmd'desktop-shell-ctl notifications toggleDnd')
+hl.bind('SUPER + X', hl.dsp.exec_cmd'desktop-shell-ctl quick toggle')
 hl.bind('SUPER + S', hl.dsp.exec_cmd'jetbrains-toolbox')
 hl.bind('SUPER + SHIFT + C', hl.dsp.exec_cmd'hyprpicker -a')
 hl.bind('SUPER + Z', hl.dsp.exec_cmd'qalculate-qt')
@@ -363,9 +363,9 @@ hl.bind('SUPER + mouse:273', hl.dsp.window.resize())
 hl.bind('XF86AudioRaiseVolume', hl.dsp.exec_cmd'wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+', { locked = true, repeating = true })
 hl.bind('XF86AudioLowerVolume', hl.dsp.exec_cmd'wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-', { locked = true, repeating = true })
 hl.bind('XF86AudioMute', hl.dsp.exec_cmd'wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle', { locked = true })
-hl.bind('XF86AudioMicMute', hl.dsp.exec_cmd'wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle && ags request "osd mic"', { locked = true })
-hl.bind('XF86MonBrightnessUp', hl.dsp.exec_cmd'brightnessctl set 5%+ && ags request "osd brightness"', { locked = true, repeating = true })
-hl.bind('XF86MonBrightnessDown', hl.dsp.exec_cmd'brightnessctl set 5%- && ags request "osd brightness"', { locked = true, repeating = true })
+hl.bind('XF86AudioMicMute', hl.dsp.exec_cmd'wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle && desktop-shell-ctl osd mic', { locked = true })
+hl.bind('XF86MonBrightnessUp', hl.dsp.exec_cmd'brightnessctl set 5%+ && desktop-shell-ctl osd brightness', { locked = true, repeating = true })
+hl.bind('XF86MonBrightnessDown', hl.dsp.exec_cmd'brightnessctl set 5%- && desktop-shell-ctl osd brightness', { locked = true, repeating = true })
 hl.bind('XF86AudioPlay', hl.dsp.exec_cmd'playerctl play-pause', { locked = true })
 hl.bind('XF86AudioNext', hl.dsp.exec_cmd'playerctl next', { locked = true })
 hl.bind('XF86AudioPrev', hl.dsp.exec_cmd'playerctl previous', { locked = true })

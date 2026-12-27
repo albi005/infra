@@ -14,6 +14,7 @@ in
     ./agents.nix
     ./hypr-extras.nix
     ./launchers.nix
+    ./shell.nix
   ];
 
   hardware.bluetooth.enable = true; # use with bluetuith
@@ -273,30 +274,6 @@ in
       ...
     }:
     {
-      imports = [
-        inputs.ags.homeManagerModules.default
-      ];
-
-      # Bar + native Wayland notifications + OSD + Quick/Power popovers (AGS v3 / GTK4 / Gnim TSX)
-      programs.ags = {
-        enable = true;
-        systemd.enable = true;
-        extraPackages = with inputs.ags.packages.${pkgs.stdenv.hostPlatform.system}; [
-          battery
-          mpris
-          notifd
-          tray
-          wireplumber
-        ];
-      };
-
-      # Wait for graphical-session.target (UWSM exports WAYLAND_DISPLAY there, avoiding boot race)
-      # and use GTK4 Cairo 2D renderer for static shell chrome (avoids Vulkan/GL context overhead).
-      systemd.user.services.ags = {
-        Unit.After = lib.mkForce [ "graphical-session.target" ];
-        Service.Environment = [ "GSK_RENDERER=cairo" ];
-      };
-
       # Hyprland-native polkit authentication agent (replaces lxqt-policykit-agent)
       services.hyprpolkitagent.enable = true;
 
