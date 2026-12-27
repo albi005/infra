@@ -111,8 +111,8 @@ window.bar-window {
   }
 
   &.active-unfocused {
-    color: $subtext1;
-    box-shadow: inset 0 -2px 0 0 $surface2;
+    color: $subtext0;
+    box-shadow: inset 0 -2px 0 0 $surface1;
   }
 }
 
