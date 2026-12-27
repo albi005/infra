@@ -16,6 +16,10 @@ let
   systemctl = "${pkgs.systemd}/bin/systemctl";
   brightnessctl = "${pkgs.brightnessctl}/bin/brightnessctl";
   notifySend = "${pkgs.libnotify}/bin/notify-send";
+  hyprlockDate = pkgs.writeShellScript "hyprlock-date" ''
+    days=(hétfő kedd szerda csütörtök péntek szombat vasárnap)
+    printf '%s, %s\n' "$(${pkgs.coreutils}/bin/date '+%Y. %m. %d.')" "''${days[$(($(${pkgs.coreutils}/bin/date +%u) - 1))]}"
+  '';
 
   imgopt = pkgs.stdenvNoCC.mkDerivation {
     pname = "imgopt";
@@ -288,7 +292,7 @@ in
             }
             {
               monitor = "";
-              text = "cmd[update:60000] date '+%A, %B %d'";
+              text = "cmd[update:60000] ${hyprlockDate}";
               color = "rgb(${c.base04})";
               font_size = 16;
               font_family = "Cantarell";
