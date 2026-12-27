@@ -3,9 +3,9 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { onSignal, quit } from "@gtkx/runtime";
-import { Effect } from "effect";
 import { startHyprlandListener, stopHyprlandListener } from "./services/hyprland.ts";
 import { type IpcServer, startIpcServer } from "./services/ipc.ts";
+import { togglePanel } from "./services/panels.ts";
 import { connectSignal, createRoot, registry } from "./ui/runtime.ts";
 import Bar from "./widget/Bar.tsx";
 import {
@@ -13,8 +13,8 @@ import {
   NotificationPopups,
   notificationState,
 } from "./widget/Notifications.tsx";
-import { OSD, showBrightnessOsd, showMicOsd } from "./widget/OSD.tsx";
-import { QuickMenu, quickMenuState } from "./widget/QuickMenu.tsx";
+import { OSD, showBrightnessOsd } from "./widget/OSD.tsx";
+import { QuickMenu, toggleQuickMenu } from "./widget/QuickMenu.tsx";
 
 // Prevent LD_PRELOAD=libgtk4-layer-shell.so from leaking into child processes
 delete process.env.LD_PRELOAD;
@@ -99,8 +99,7 @@ onSignal(gtkApp, "activate", () => {
         setTimeout(() => gtkApp.quit(), 0);
         return "quitting";
       case "notifications toggle":
-        quickMenuState.close();
-        notificationState.toggleDrawer();
+        togglePanel("notifications");
         return "ok";
       case "notifications toggleDnd":
         notificationState.toggleDnd();
@@ -109,13 +108,10 @@ onSignal(gtkApp, "activate", () => {
         notificationState.clearAll();
         return "ok";
       case "quick toggle":
-        quickMenuState.toggle();
+        toggleQuickMenu();
         return "ok";
       case "osd brightness":
-        await Effect.runPromise(showBrightnessOsd());
-        return "ok";
-      case "osd mic":
-        showMicOsd();
+        await showBrightnessOsd();
         return "ok";
       default:
         return `unknown request: ${cmd}`;
@@ -126,7 +122,7 @@ onSignal(gtkApp, "activate", () => {
   createRoot((dispose) => {
     disposeRoot = dispose;
 
-    NotificationPopups({ application: gtkApp, suppressed: quickMenuState.open });
+    NotificationPopups({ application: gtkApp });
     NotificationDrawer({ application: gtkApp });
     QuickMenu({ application: gtkApp });
     OSD({ application: gtkApp });

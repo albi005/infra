@@ -1,11 +1,11 @@
 import { watch } from "node:fs";
 import { resolve } from "node:path";
 import { SOCKET_PATH } from "./services/ipc.ts";
+import { RUNTIME_DIR } from "./services/system.ts";
 
 const root = resolve(import.meta.dir, "..");
 const srcDir = import.meta.dir;
-const runtimeDir = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 1000}`;
-const outCss = `${runtimeDir}/desktop-shell-dev.css`;
+const outCss = `${RUNTIME_DIR}/desktop-shell-dev.css`;
 
 const sassBin = Bun.which("sass");
 if (!sassBin) {
@@ -142,6 +142,29 @@ async function fullReload() {
   log("\x1b[34mReloaded dev shell\x1b[0m");
 }
 
+// Serialize reloads so overlapping edits never orphan a child desktop-shell
+let reloadInFlight = false;
+let queuedReload: "css" | "ts" | null = null;
+
+function enqueueReload(kind: "css" | "ts") {
+  queuedReload = queuedReload === "ts" || kind === "ts" ? "ts" : "css";
+  if (reloadInFlight) return;
+  reloadInFlight = true;
+
+  void (async () => {
+    try {
+      while (queuedReload && !shuttingDown) {
+        const next = queuedReload;
+        queuedReload = null;
+        if (next === "css") await reloadCssLive();
+        else await fullReload();
+      }
+    } finally {
+      reloadInFlight = false;
+    }
+  })();
+}
+
 async function cleanup() {
   if (shuttingDown) return;
   shuttingDown = true;
@@ -198,8 +221,7 @@ watch(srcDir, { recursive: true }, (_event, filename) => {
     const kind = pendingKind;
     pendingKind = null;
     timer = null;
-    if (kind === "css") void reloadCssLive();
-    else if (kind === "ts") void fullReload();
+    if (kind) enqueueReload(kind);
   }, 60);
 });
 

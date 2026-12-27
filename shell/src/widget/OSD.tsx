@@ -1,11 +1,12 @@
 import * as Gtk from "@gtkx/gi/gtk";
 import * as LayerShell from "@gtkx/gi/gtk4layershell";
-import { Effect } from "effect";
 import { Atom } from "effect/reactivity";
 import {
   defaultMicAtom,
+  micMutedAtom,
   speakerMutedAtom,
   speakerVolumeAtom,
+  volumeIconName,
 } from "../services/astal.ts";
 import { readBrightnessPercent } from "../services/system.ts";
 import { onCleanup, registry } from "../ui/runtime.ts";
@@ -40,17 +41,8 @@ export function showOsd(next: OsdState, durationMs = 1600): void {
   }, durationMs);
 }
 
-function speakerIcon(muted: boolean, pct: number): string {
-  if (muted) return "volume_off";
-  if (pct <= 0) return "volume_mute";
-  if (pct < 50) return "volume_down";
-  return "volume_up";
-}
-
-export const showBrightnessOsd = Effect.fn("OSD.showBrightness")(function* () {
-  const pct = yield* readBrightnessPercent().pipe(
-    Effect.catch(() => Effect.succeed<number | null>(null)),
-  );
+export async function showBrightnessOsd(): Promise<void> {
+  const pct = await readBrightnessPercent();
   if (pct === null) return;
   const icon =
     pct <= 20 ? "brightness_low" : pct <= 65 ? "brightness_medium" : "brightness_high";
@@ -60,23 +52,16 @@ export const showBrightnessOsd = Effect.fn("OSD.showBrightness")(function* () {
     percent: pct,
     muted: false,
   });
-});
-
-export function showMicOsd(): void {
-  const mic = registry.get(defaultMicAtom);
-  if (!mic) return;
-  const muted = mic.getMute();
-  showOsd({
-    icon: muted ? "mic_off" : "mic",
-    label: muted ? "Muted" : "Live",
-    percent: null,
-    muted,
-  });
 }
 
 const audioOsdKeyAtom = Atom.readable((get) => ({
   pct: Math.round(get(speakerVolumeAtom) * 100),
   muted: get(speakerMutedAtom),
+}));
+
+const micOsdKeyAtom = Atom.readable((get) => ({
+  present: get(defaultMicAtom) !== null,
+  muted: get(micMutedAtom),
 }));
 
 export function OSD({ application }: { application: Gtk.Application }) {
@@ -89,23 +74,44 @@ export function OSD({ application }: { application: Gtk.Application }) {
   let lastPct: number | null = null;
   let lastMuted: boolean | null = null;
 
-  const unsub = registry.subscribe(
-    audioOsdKeyAtom,
-    ({ pct, muted }) => {
-      if (pct === lastPct && muted === lastMuted) return;
-      lastPct = pct;
-      lastMuted = muted;
-      if (!armed) return;
-      showOsd({
-        icon: speakerIcon(muted, pct),
-        label: muted ? "Muted" : `${pct}%`,
-        percent: Math.min(100, Math.max(0, pct)),
-        muted,
-      });
-    },
-    { immediate: true },
+  onCleanup(
+    registry.subscribe(
+      audioOsdKeyAtom,
+      ({ pct, muted }) => {
+        if (pct === lastPct && muted === lastMuted) return;
+        lastPct = pct;
+        lastMuted = muted;
+        if (!armed) return;
+        showOsd({
+          icon: volumeIconName(muted, pct),
+          label: muted ? "Muted" : `${pct}%`,
+          percent: Math.min(100, Math.max(0, pct)),
+          muted,
+        });
+      },
+      { immediate: true },
+    ),
   );
-  onCleanup(unsub);
+
+  let lastMicMuted: boolean | null = null;
+
+  onCleanup(
+    registry.subscribe(
+      micOsdKeyAtom,
+      ({ present, muted }) => {
+        if (!present || muted === lastMicMuted) return;
+        lastMicMuted = muted;
+        if (!armed) return;
+        showOsd({
+          icon: muted ? "mic_off" : "mic",
+          label: muted ? "Muted" : "Live",
+          percent: null,
+          muted,
+        });
+      },
+      { immediate: true },
+    ),
+  );
 
   return (
     <window

@@ -18,7 +18,7 @@ in
 
       lock_hash=$(${pkgs.coreutils}/bin/sha256sum "$lock_file" | ${pkgs.coreutils}/bin/cut -d' ' -f1)
       if [[ ! -d "$shell_dir/node_modules" ]] || [[ "$(${pkgs.coreutils}/bin/cat "$stamp_file" 2>/dev/null || true)" != "$lock_hash" ]]; then
-        ${bun}/bin/bun install --cwd "$shell_dir" --frozen-lockfile --silent
+        ${bun}/bin/bun install --production --cwd "$shell_dir" --frozen-lockfile --silent
         printf '%s\n' "$lock_hash" > "$stamp_file"
       fi
 

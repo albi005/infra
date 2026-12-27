@@ -9,6 +9,7 @@ export function bindInstantTooltip(
   widget: Gtk.Widget,
   value: Reactive<string | null>,
   markup = false,
+  isSuppressed?: () => boolean,
 ): void {
   const label = new Gtk.Label();
   label.setCssClasses(["instant-tooltip-label"]);
@@ -27,10 +28,11 @@ export function bindInstantTooltip(
   let hasContent = false;
   let hovered = false;
 
-  const isMenuOpen = () => widget instanceof Gtk.MenuButton && widget.getActive();
+  const suppressed = () =>
+    (widget instanceof Gtk.MenuButton && widget.getActive()) || Boolean(isSuppressed?.());
 
   const show = () => {
-    if (hasContent && hovered && !isMenuOpen()) {
+    if (hasContent && hovered && !suppressed()) {
       popover.popup();
     }
   };

@@ -1,7 +1,7 @@
 import { unlinkSync } from "node:fs";
+import { RUNTIME_DIR } from "./system.ts";
 
-const runtimeDir = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 1000}`;
-export const SOCKET_PATH = `${runtimeDir}/desktop-shell.sock`;
+export const SOCKET_PATH = `${RUNTIME_DIR}/desktop-shell.sock`;
 
 export interface IpcServer {
   stop(): void;

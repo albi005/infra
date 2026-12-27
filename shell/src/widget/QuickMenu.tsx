@@ -1,19 +1,18 @@
-import * as Gdk from "@gtkx/gi/gdk";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as LayerShell from "@gtkx/gi/gtk4layershell";
 import { Atom } from "effect/reactivity";
+import { dndAtom } from "../services/astal.ts";
+import { activePanelAtom, closePanel, togglePanel } from "../services/panels.ts";
 import {
   cycleNightlight,
   nightlightStatusAtom,
   refreshNightlight,
-  runEffect,
   spawnDetached,
   toggleNightlight,
 } from "../services/system.ts";
-import { connectSignal, onCleanup, registry } from "../ui/runtime.ts";
-import { notificationState } from "./Notifications.tsx";
+import { registry } from "../ui/runtime.ts";
+import { toggleDnd } from "./Notifications.tsx";
 
-export const quickOpenAtom = Atom.make(false).pipe(Atom.keepAlive);
 const confirmActionAtom = Atom.make<"reboot" | "poweroff" | null>(null).pipe(Atom.keepAlive);
 
 let confirmTimer: ReturnType<typeof setTimeout> | null = null;
@@ -27,46 +26,23 @@ function clearConfirm() {
 }
 
 export function toggleQuickMenu(): void {
-  const next = !registry.get(quickOpenAtom);
   clearConfirm();
-  if (next) {
-    notificationState.closeDrawer();
-    runEffect(refreshNightlight());
+  if (togglePanel("quick")) {
+    void refreshNightlight();
   }
-  registry.set(quickOpenAtom, next);
 }
 
 export function closeQuickMenu(): void {
   clearConfirm();
-  registry.set(quickOpenAtom, false);
+  closePanel();
 }
-
-export const quickMenuState = {
-  open: quickOpenAtom,
-  toggle: toggleQuickMenu,
-  close: closeQuickMenu,
-};
 
 function runPowerCmd(argv: readonly string[]): void {
   closeQuickMenu();
-  runEffect(spawnDetached(argv));
+  spawnDetached(argv);
 }
 
 export function QuickMenu({ application }: { application: Gtk.Application }) {
-  const setupEscape = (win: Gtk.Window) => {
-    const key = new Gtk.EventControllerKey();
-    onCleanup(
-      connectSignal(key, "key-pressed", (keyval: number) => {
-        if (keyval === Gdk.KEY_Escape) {
-          closeQuickMenu();
-          return true;
-        }
-        return false;
-      }),
-    );
-    win.addController(key);
-  };
-
   const triggerPower = (action: "reboot" | "poweroff") => {
     if (registry.get(confirmActionAtom) === action) {
       runPowerCmd(["systemctl", action]);
@@ -84,7 +60,6 @@ export function QuickMenu({ application }: { application: Gtk.Application }) {
 
   return (
     <window
-      ref={setupEscape}
       name="shell-quick-menu"
       namespace="shell-notifications"
       class="drawer-window"
@@ -94,8 +69,9 @@ export function QuickMenu({ application }: { application: Gtk.Application }) {
       anchors={["top", "right"]}
       marginTop={35}
       marginRight={10}
-      hideOnClose
-      visible={quickOpenAtom}
+      onCloseRequest={closeQuickMenu}
+      closeOnEscape={closeQuickMenu}
+      visible={(get) => get(activePanelAtom) === "quick"}
       application={application}
     >
       <box
@@ -112,8 +88,8 @@ export function QuickMenu({ application }: { application: Gtk.Application }) {
               `quick-tile${get(nightlightStatusAtom) !== "off" ? " active" : ""}`
             }
             onPress={{
-              primary: () => runEffect(toggleNightlight()),
-              secondary: () => runEffect(cycleNightlight()),
+              primary: () => void toggleNightlight(),
+              secondary: () => void cycleNightlight(),
             }}
             tooltipText="Left-click: toggle • Right-click: cycle temp"
           >
@@ -129,21 +105,15 @@ export function QuickMenu({ application }: { application: Gtk.Application }) {
           </button>
 
           <button
-            class={(get) =>
-              `quick-tile${get(notificationState.dnd) ? " active" : ""}`
-            }
-            onPress={() => notificationState.toggleDnd()}
+            class={(get) => `quick-tile${get(dndAtom) ? " active" : ""}`}
+            onPress={toggleDnd}
           >
             <box spacing={6} halign={Gtk.Align.CENTER}>
               <label
                 class="icon quick-tile-icon"
-                label={(get) =>
-                  get(notificationState.dnd) ? "notifications_off" : "notifications"
-                }
+                label={(get) => (get(dndAtom) ? "notifications_off" : "notifications")}
               />
-              <label
-                label={(get) => (get(notificationState.dnd) ? "DND On" : "DND")}
-              />
+              <label label={(get) => (get(dndAtom) ? "DND On" : "DND")} />
             </box>
           </button>
         </box>

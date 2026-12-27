@@ -126,10 +126,26 @@ def write_clipboard_image(data: bytes, mime: str = "image/webp") -> None:
     proc = subprocess.run(
         ["wl-copy", "--type", mime],
         input=data,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
         check=False,
     )
     if proc.returncode != 0:
         raise RuntimeError("wl-copy failed")
+
+
+def format_savings(orig_bytes: int, out_bytes: int) -> str:
+    savings = (1.0 - (out_bytes / orig_bytes)) * 100.0 if orig_bytes else 0.0
+    sign = "-" if savings >= 0 else "+"
+    return f"{sign}{abs(savings):.1f}%"
+
+
+def format_notify_summary(out_size: Tuple[int, int], orig_bytes: int, out_bytes: int) -> str:
+    return (
+        f"{out_size[0]}×{out_size[1]}  •  "
+        f"{fmt_size(orig_bytes)} → {fmt_size(out_bytes)} "
+        f"({format_savings(orig_bytes, out_bytes)})"
+    )
 
 
 def capture_region_image() -> bytes:
@@ -415,6 +431,7 @@ def run_gui(raw_bytes: bytes, args: argparse.Namespace) -> int:
             self.q_scale.set_value(self.quality)
             self.q_scale.set_draw_value(False)
             self.q_scale.set_size_request(160, -1)
+            self.q_scale.set_sensitive(not self.lossless)
             self.q_scale.connect("value-changed", self._on_quality_changed)
             q_box.pack_start(self.q_scale, True, True, 0)
 
@@ -465,10 +482,31 @@ def run_gui(raw_bytes: bytes, args: argparse.Namespace) -> int:
             self._update_preview(fast=True)
             return False
 
+        def _refresh_stats_label(self) -> None:
+            out_len = len(self.encoded_bytes)
+            mode_tag = (
+                "ORIGINAL"
+                if self.show_original
+                else (
+                    f"{self.fmt.upper()} lossless"
+                    if self.lossless
+                    else f"{self.fmt.upper()} Q{self.quality}"
+                )
+            )
+            crop_tag = " [cropped]" if self.crop_box else ""
+            self.stats_label.set_markup(
+                f"<b>{self.src_img.width}×{self.src_img.height}</b> → "
+                f"<b>{self.encoded_size[0]}×{self.encoded_size[1]}</b>{crop_tag}  •  "
+                f"{fmt_size(self.orig_bytes)} → <b>{fmt_size(out_len)}</b> "
+                f"({format_savings(self.orig_bytes, out_len)})  •  <tt>{mode_tag}</tt>"
+            )
+
         def _update_preview(self, fast: bool = True) -> None:
             transformed = transform_image(
                 self.src_img,
                 crop=self.crop_box,
+                max_width=args.max_width if not self.max_dim else None,
+                max_height=args.max_height if not self.max_dim else None,
                 max_dim=self.max_dim or None,
             )
             self.encoded_bytes = encode_image(
@@ -484,19 +522,7 @@ def run_gui(raw_bytes: bytes, args: argparse.Namespace) -> int:
                 decoded.load()
                 self.preview_pixbuf = pil_to_pixbuf(decoded)
 
-            out_len = len(self.encoded_bytes)
-            savings = (1.0 - (out_len / self.orig_bytes)) * 100.0 if self.orig_bytes else 0.0
-            sign = "-" if savings >= 0 else "+"
-            mode_tag = "ORIGINAL" if self.show_original else (
-                f"{self.fmt.upper()} lossless" if self.lossless else f"{self.fmt.upper()} Q{self.quality}"
-            )
-            crop_tag = " [cropped]" if self.crop_box else ""
-            self.stats_label.set_markup(
-                f"<b>{self.src_img.width}×{self.src_img.height}</b> → "
-                f"<b>{self.encoded_size[0]}×{self.encoded_size[1]}</b>{crop_tag}  •  "
-                f"{fmt_size(self.orig_bytes)} → <b>{fmt_size(out_len)}</b> "
-                f"({sign}{abs(savings):.1f}%)  •  <tt>{mode_tag}</tt>"
-            )
+            self._refresh_stats_label()
             self.reset_crop_btn.set_sensitive(self.crop_box is not None)
             self._sync_canvas_size()
             self.canvas.queue_draw()
@@ -517,7 +543,8 @@ def run_gui(raw_bytes: bytes, args: argparse.Namespace) -> int:
 
         def _on_orig_toggled(self, btn: Gtk.ToggleButton) -> None:
             self.show_original = btn.get_active()
-            self._update_preview(fast=True)
+            self._refresh_stats_label()
+            self.canvas.queue_draw()
 
         def _on_max_dim_changed(self, spin: Gtk.SpinButton) -> None:
             self.max_dim = int(spin.get_value())
@@ -683,33 +710,41 @@ def run_gui(raw_bytes: bytes, args: argparse.Namespace) -> int:
             self.destroy()
 
         def _finish(self, save: bool = False) -> None:
-            # Final high-effort encode (method=6)
-            res = optimize_bytes(
-                raw_bytes,
+            # Commit any typed value in the Max px spinbox before encoding
+            self.max_spin.update()
+            self.max_dim = int(self.max_spin.get_value())
+
+            transformed = transform_image(
+                self.src_img,
                 crop=self.crop_box,
+                max_width=args.max_width if not self.max_dim else None,
+                max_height=args.max_height if not self.max_dim else None,
                 max_dim=self.max_dim or None,
+            )
+            out_data = encode_image(
+                transformed,
+                fmt=self.fmt,
                 quality=self.quality,
                 lossless=self.lossless,
-                fmt=self.fmt,
                 fast=False,
             )
             saved_path: Optional[Path] = None
             if save:
                 saved_path = Path(args.output) if args.output else default_save_path(self.fmt)
                 saved_path.parent.mkdir(parents=True, exist_ok=True)
-                saved_path.write_bytes(res.data)
+                saved_path.write_bytes(out_data)
             if not args.no_copy:
-                write_clipboard_image(res.data, FORMAT_MIME[self.fmt])
+                write_clipboard_image(out_data, FORMAT_MIME[self.fmt])
 
-            sign = "-" if res.savings_pct >= 0 else "+"
-            body = (
-                f"{res.out_size[0]}×{res.out_size[1]}  •  "
-                f"{fmt_size(res.orig_bytes)} → {fmt_size(len(res.data))} "
-                f"({sign}{abs(res.savings_pct):.1f}%)"
-            )
+            body = format_notify_summary(transformed.size, self.orig_bytes, len(out_data))
             if saved_path:
                 body += f"\nSaved: {saved_path}"
-            notify(f"Copied {self.fmt.upper()} to clipboard", body, quiet=args.quiet)
+            title = (
+                f"Copied {self.fmt.upper()} to clipboard"
+                if not args.no_copy
+                else (f"Saved {self.fmt.upper()}" if saved_path else f"Optimized {self.fmt.upper()}")
+            )
+            notify(title, body, quiet=args.quiet)
             self.exit_code = 0
             self.destroy()
 
@@ -812,12 +847,9 @@ def main(argv: Optional[list[str]] = None) -> int:
         out_path.write_bytes(res.data)
     elif not args.no_copy:
         write_clipboard_image(res.data, FORMAT_MIME[res.fmt])
-        sign = "-" if res.savings_pct >= 0 else "+"
         notify(
             f"Copied {res.fmt.upper()} to clipboard",
-            f"{res.out_size[0]}×{res.out_size[1]}  •  "
-            f"{fmt_size(res.orig_bytes)} → {fmt_size(len(res.data))} "
-            f"({sign}{abs(res.savings_pct):.1f}%)",
+            format_notify_summary(res.out_size, res.orig_bytes, len(res.data)),
             quiet=args.quiet,
         )
 
@@ -837,10 +869,10 @@ def main(argv: Optional[list[str]] = None) -> int:
             )
         )
     elif not args.quiet and args.output != "-":
-        sign = "-" if res.savings_pct >= 0 else "+"
         print(
             f"{res.orig_size[0]}x{res.orig_size[1]} -> {res.out_size[0]}x{res.out_size[1]} | "
-            f"{fmt_size(res.orig_bytes)} -> {fmt_size(len(res.data))} ({sign}{abs(res.savings_pct):.1f}%)"
+            f"{fmt_size(res.orig_bytes)} -> {fmt_size(len(res.data))} "
+            f"({format_savings(res.orig_bytes, len(res.data))})"
         )
 
     return 0

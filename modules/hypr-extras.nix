@@ -16,9 +16,13 @@ let
   systemctl = "${pkgs.systemd}/bin/systemctl";
   brightnessctl = "${pkgs.brightnessctl}/bin/brightnessctl";
   notifySend = "${pkgs.libnotify}/bin/notify-send";
-  hyprlockDate = pkgs.writeShellScript "hyprlock-date" ''
-    days=(hétfő kedd szerda csütörtök péntek szombat vasárnap)
-    printf '%s, %s\n' "$(${pkgs.coreutils}/bin/date '+%Y. %m. %d.')" "''${days[$(($(${pkgs.coreutils}/bin/date +%u) - 1))]}"
+  dimIdle = pkgs.writeShellScript "hypridle-dim" ''
+    cur="$(${brightnessctl} -m 2>/dev/null | ${pkgs.coreutils}/bin/cut -d, -f4 | ${pkgs.coreutils}/bin/tr -dc '0-9' || true)"
+    if [[ -n "$cur" ]] && (( cur > 20 )); then
+      ${brightnessctl} -s set 20%
+    else
+      ${brightnessctl} -s
+    fi
   '';
 
   imgopt = pkgs.stdenvNoCC.mkDerivation {
@@ -66,7 +70,6 @@ let
     HYPRCTL="${hyprctl}"
     SYSTEMCTL="${systemctl}"
     NOTIFY="${notifySend}"
-    STATE_FILE="''${XDG_RUNTIME_DIR:-/tmp}/nightlight.state"
     LAST_TEMP_FILE="''${XDG_RUNTIME_DIR:-/tmp}/nightlight.last"
     DEFAULT_TEMP=3800
 
@@ -94,17 +97,10 @@ let
     }
 
     current_state() {
-      if [[ -f "$STATE_FILE" ]]; then
-        cat "$STATE_FILE"
-        return
-      fi
-      local out prof
-      out="$("$HYPRCTL" hyprsunset temperature 2>/dev/null | tr -dc '0-9' || true)"
-      prof="$("$HYPRCTL" hyprsunset profile 2>/dev/null || true)"
-      if [[ "$out" == "6000" ]] && grep -q "Identity: true" <<<"$prof"; then
-        echo "off"
-      elif [[ -n "$out" && "$out" -lt 6000 ]]; then
-        echo "$out"
+      local temp
+      temp="$("$HYPRCTL" hyprsunset temperature 2>/dev/null | tr -dc '0-9' || true)"
+      if [[ -n "$temp" ]] && (( temp < 6000 )); then
+        echo "$temp"
       else
         echo "off"
       fi
@@ -113,7 +109,6 @@ let
     set_off() {
       ensure_daemon
       "$HYPRCTL" hyprsunset identity >/dev/null
-      echo "off" > "$STATE_FILE"
       notify "Off (daylight)"
     }
 
@@ -123,13 +118,12 @@ let
         echo "nightlight: temperature must be between 1000 and 10000K" >&2
         exit 1
       fi
-      if (( temp >= 6500 )); then
+      if (( temp >= 6000 )); then
         set_off
         return
       fi
       ensure_daemon
       "$HYPRCTL" hyprsunset temperature "$temp" >/dev/null
-      echo "$temp" > "$STATE_FILE"
       echo "$temp" > "$LAST_TEMP_FILE"
       notify "''${temp}K"
     }
@@ -140,7 +134,7 @@ let
       toggle    Toggle between off (identity) and last warm temperature (default 3800K)
       cycle     Cycle Off -> 4800K -> 3800K -> 2800K -> Off
       warmer    Decrease color temperature by 300K (min 2000K)
-      cooler    Increase color temperature by 300K (off at >=6500K)
+      cooler    Increase color temperature by 300K (off at >=6000K)
       set <K>   Set explicit temperature in Kelvin (1000..10000)
       off       Disable blue-light filter (identity matrix)
       status    Print current state
@@ -292,7 +286,7 @@ in
             }
             {
               monitor = "";
-              text = "cmd[update:60000] ${hyprlockDate}";
+              text = "cmd[update:60000] ${pkgs.coreutils}/bin/date '+%Y. %m. %d., %A'";
               color = "rgb(${c.base04})";
               font_size = 16;
               font_family = "Cantarell";
@@ -330,7 +324,7 @@ in
               [
                 {
                   timeout = 180;
-                  on-timeout = "${brightnessctl} -s set 20%";
+                  on-timeout = "${dimIdle}";
                   on-resume = "${brightnessctl} -r";
                 }
                 {

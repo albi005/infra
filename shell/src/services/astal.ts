@@ -88,6 +88,13 @@ export const micMutedAtom = Atom.readable((get) => {
 // MPRIS reactive Atoms
 // ---------------------------------------------------------------------------
 
+export function volumeIconName(muted: boolean, percent: number): string {
+  if (muted) return "volume_off";
+  if (percent <= 0) return "volume_mute";
+  if (percent < 50) return "volume_down";
+  return "volume_up";
+}
+
 export const mprisPlayersAtom = Atom.readable((get) => {
   const mpris = getMpris();
   return get(gobjectAtom(mpris, "players", (m) => m.getPlayers() ?? []));
@@ -96,11 +103,14 @@ export const mprisPlayersAtom = Atom.readable((get) => {
 export const activePlayerAtom = Atom.readable((get) => {
   const list = get(mprisPlayersAtom);
   if (list.length === 0) return null;
-  return (
-    list.find((p) => p.getPlaybackStatus() === AstalMpris.PlaybackStatus.PLAYING) ??
-    list[0] ??
-    null
-  );
+  let playing: AstalMpris.Player | null = null;
+  for (const p of list) {
+    const st = get(gobjectAtom(p, "playback-status", (pl) => pl.getPlaybackStatus()));
+    if (!playing && st === AstalMpris.PlaybackStatus.PLAYING) {
+      playing = p;
+    }
+  }
+  return playing ?? list[0] ?? null;
 });
 
 // ---------------------------------------------------------------------------

@@ -1,13 +1,9 @@
 import * as GLib from "@gtkx/gi/glib";
-import { Effect, Schema } from "effect";
 import { Atom } from "effect/reactivity";
 import { registry } from "../ui/runtime.ts";
 
-export class CommandError extends Schema.TaggedError<CommandError>()("CommandError", {
-  command: Schema.String,
-  exitCode: Schema.Number,
-  stderr: Schema.String,
-}) {}
+export const RUNTIME_DIR =
+  process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 1000}`;
 
 /**
  * Strip desktop-shell wrapper env vars (`LD_PRELOAD`, wrapper `LD_LIBRARY_PATH`)
@@ -29,49 +25,31 @@ export function cleanChildEnv(): Record<string, string | undefined> {
   return env;
 }
 
-export const execCommand = Effect.fn("System.execCommand")(function* (
-  argv: readonly string[],
-): Effect.fn.Return<string, CommandError> {
+export async function execCommand(argv: readonly string[]): Promise<string> {
   const proc = Bun.spawn([...argv], {
     env: cleanChildEnv(),
     stdout: "pipe",
     stderr: "pipe",
   });
-  const [stdout, stderr, exitCode] = yield* Effect.promise(() =>
-    Promise.all([
-      new Response(proc.stdout).text(),
-      new Response(proc.stderr).text(),
-      proc.exited,
-    ]),
-  );
+  const [stdout, stderr, exitCode] = await Promise.all([
+    new Response(proc.stdout).text(),
+    new Response(proc.stderr).text(),
+    proc.exited,
+  ]);
   if (exitCode !== 0) {
-    return yield* new CommandError({
-      command: argv.join(" "),
-      exitCode,
-      stderr: stderr.trim(),
-    });
+    throw new Error(`${argv.join(" ")} exited with ${exitCode}: ${stderr.trim()}`);
   }
   return stdout.trimEnd();
-});
+}
 
-export const spawnDetached = Effect.fn("System.spawnDetached")(function* (
-  argv: readonly string[],
-) {
-  yield* Effect.sync(() => {
-    const proc = Bun.spawn([...argv], {
-      env: cleanChildEnv(),
-      stdout: "ignore",
-      stderr: "ignore",
-      stdin: "ignore",
-    });
-    proc.unref();
+export function spawnDetached(argv: readonly string[]): void {
+  const proc = Bun.spawn([...argv], {
+    env: cleanChildEnv(),
+    stdout: "ignore",
+    stderr: "ignore",
+    stdin: "ignore",
   });
-});
-
-export function runEffect<A, E>(eff: Effect.Effect<A, E>): void {
-  Effect.runFork(
-    eff.pipe(Effect.catch((err) => Effect.logError("shell effect failed", err))),
-  );
+  proc.unref();
 }
 
 // ---------------------------------------------------------------------------
@@ -103,27 +81,41 @@ export const clockAtom = Atom.readable((get) => {
 
 export const nightlightStatusAtom = Atom.make("off").pipe(Atom.keepAlive);
 
-export const refreshNightlight = Effect.fn("System.refreshNightlight")(function* () {
-  const out = yield* execCommand(["nightlight", "status"]).pipe(
-    Effect.catch(() => Effect.succeed("off")),
-  );
-  registry.set(nightlightStatusAtom, out.trim() || "off");
-});
+export async function refreshNightlight(): Promise<void> {
+  try {
+    const out = await execCommand(["nightlight", "status"]);
+    registry.set(nightlightStatusAtom, out.trim() || "off");
+  } catch {
+    registry.set(nightlightStatusAtom, "off");
+  }
+}
 
-export const toggleNightlight = Effect.fn("System.toggleNightlight")(function* () {
-  yield* execCommand(["nightlight", "toggle"]).pipe(Effect.ignore);
-  yield* refreshNightlight();
-});
+export async function toggleNightlight(): Promise<void> {
+  try {
+    await execCommand(["nightlight", "toggle"]);
+  } catch {
+    // Ignored; status refresh below reflects actual daemon state
+  }
+  await refreshNightlight();
+}
 
-export const cycleNightlight = Effect.fn("System.cycleNightlight")(function* () {
-  yield* execCommand(["nightlight", "cycle"]).pipe(Effect.ignore);
-  yield* refreshNightlight();
-});
+export async function cycleNightlight(): Promise<void> {
+  try {
+    await execCommand(["nightlight", "cycle"]);
+  } catch {
+    // Ignored; status refresh below reflects actual daemon state
+  }
+  await refreshNightlight();
+}
 
-export const readBrightnessPercent = Effect.fn("System.readBrightnessPercent")(function* () {
-  const out = yield* execCommand(["brightnessctl", "-m"]);
-  const parts = out.trim().split(",");
-  const pctStr = (parts[3] ?? "").replace("%", "");
-  const pct = Number.parseInt(pctStr, 10);
-  return Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0;
-});
+export async function readBrightnessPercent(): Promise<number | null> {
+  try {
+    const out = await execCommand(["brightnessctl", "-m"]);
+    const parts = out.trim().split(",");
+    const pctStr = (parts[3] ?? "").replace("%", "");
+    const pct = Number.parseInt(pctStr, 10);
+    return Number.isFinite(pct) ? Math.max(0, Math.min(100, pct)) : 0;
+  } catch {
+    return null;
+  }
+}

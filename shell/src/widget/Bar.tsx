@@ -17,24 +17,20 @@ import {
   speakersAtom,
   speakerVolumeAtom,
   trayItemsAtom,
+  volumeIconName,
 } from "../services/astal.ts";
 import {
   activeByMonitorAtom,
   focusWorkspace,
   monitorWorkspacesAtom,
 } from "../services/hyprland.ts";
-import { clockAtom, runEffect, spawnDetached } from "../services/system.ts";
+import { activePanelAtom, togglePanel } from "../services/panels.ts";
+import { clockAtom, spawnDetached } from "../services/system.ts";
 import { bindPress } from "../ui/press.ts";
 import { connectSignal, For, gobjectAtom, onCleanup, registry, Show } from "../ui/runtime.ts";
+import { bindInstantTooltip } from "../ui/tooltip.ts";
 import { notificationState } from "./Notifications.tsx";
-import { quickMenuState } from "./QuickMenu.tsx";
-
-function volumeIconName(muted: boolean, percent: number): string {
-  if (muted) return "volume_off";
-  if (percent <= 0) return "volume_mute";
-  if (percent < 50) return "volume_down";
-  return "volume_up";
-}
+import { toggleQuickMenu } from "./QuickMenu.tsx";
 
 function batteryIconName(state: AstalBattery.State, percent: number): string {
   if (
@@ -169,7 +165,7 @@ function Workspaces({ monitorName }: { monitorName: string }) {
             class={(get) =>
               `bar-btn ws-btn${get(activeByMonitorAtom)[monitorName] === ws.name ? " focused" : ""}`
             }
-            onPress={() => runEffect(focusWorkspace(ws))}
+            onPress={() => focusWorkspace(ws)}
           >
             <label class="ws-label" label={ws.name} />
           </button>
@@ -182,15 +178,13 @@ function Workspaces({ monitorName }: { monitorName: string }) {
 function TrayButton({ item }: { item: AstalTray.TrayItem }) {
   const gicon = gobjectAtom(item, "gicon", (i) => i.getGicon());
   const tooltip = gobjectAtom(item, "tooltip-markup", (i) => i.getTooltipMarkup());
+  const title = gobjectAtom(item, "title", (i) => i.getTitle());
 
   const setup = (btn: Gtk.Button) => {
     const popover = Gtk.PopoverMenu.newFromModel(item.getMenuModel());
     popover.setHasArrow(false);
     popover.setParent(btn);
-    const group = item.getActionGroup();
-    if (group) {
-      popover.insertActionGroup("dbusmenu", group);
-    }
+    popover.insertActionGroup("dbusmenu", item.getActionGroup());
 
     onCleanup(
       connectSignal(item, "notify::menu-model", () => {
@@ -199,35 +193,39 @@ function TrayButton({ item }: { item: AstalTray.TrayItem }) {
     );
     onCleanup(
       connectSignal(item, "notify::action-group", () => {
-        const nextGroup = item.getActionGroup();
-        if (nextGroup) popover.insertActionGroup("dbusmenu", nextGroup);
+        popover.insertActionGroup("dbusmenu", item.getActionGroup());
       }),
+    );
+
+    const openMenu = () => {
+      if (!item.getMenuModel()) return;
+      item.aboutToShow();
+      popover.popup();
+    };
+
+    bindInstantTooltip(
+      btn,
+      (get) => get(tooltip) || get(title) || null,
+      true,
+      () => popover.getVisible(),
     );
 
     bindPress(btn, {
       primary: () => {
         if (item.getIsMenu() && item.getMenuModel()) {
-          popover.popup();
+          openMenu();
         } else {
           item.activate(0, 0);
         }
       },
-      secondary: () => {
-        if (item.getMenuModel()) {
-          popover.popup();
-        }
-      },
+      secondary: openMenu,
     });
 
     onCleanup(() => popover.unparent());
   };
 
   return (
-    <button
-      ref={setup}
-      class="bar-btn tray-btn"
-      instantTooltipMarkup={(get) => get(tooltip) || null}
-    >
+    <button ref={setup} class="bar-btn tray-btn">
       <box halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER}>
         <image
           visible={(get) => Boolean(get(gicon))}
@@ -420,7 +418,7 @@ function Volume() {
             </button>
             <button
               class="audio-footer-btn"
-              onPress={() => runEffect(spawnDetached(["pavucontrol"]))}
+              onPress={() => spawnDetached(["pavucontrol"])}
             >
               <box spacing={5} halign={Gtk.Align.CENTER}>
                 <label class="icon audio-footer-icon" label="tune" />
@@ -458,22 +456,19 @@ function Battery() {
 }
 
 function NotificationBell() {
-  const { drawerOpen, dnd, count, toggleDrawer, toggleDnd } = notificationState;
+  const { dnd, count, toggleDnd } = notificationState;
 
   return (
     <button
       class={(get) => {
         const cls = ["bar-btn", "bell-btn"];
-        if (get(drawerOpen)) cls.push("open");
+        if (get(activePanelAtom) === "notifications") cls.push("open");
         if (get(dnd)) cls.push("dnd");
         else if (get(count) > 0) cls.push("unread");
         return cls.join(" ");
       }}
       onPress={{
-        primary: () => {
-          quickMenuState.close();
-          toggleDrawer();
-        },
+        primary: () => togglePanel("notifications"),
         secondary: toggleDnd,
       }}
       instantTooltip="Notifications (Right-click: DND)"
@@ -507,9 +502,9 @@ function Clock() {
   return (
     <button
       class={(get) =>
-        `bar-btn clock-btn${get(quickMenuState.open) ? " open" : ""}`
+        `bar-btn clock-btn${get(activePanelAtom) === "quick" ? " open" : ""}`
       }
-      onPress={() => quickMenuState.toggle()}
+      onPress={toggleQuickMenu}
       instantTooltip="Calendar, Quick Controls & Power (SUPER+X)"
     >
       <label class="bar-text clock-label" label={clockAtom} />

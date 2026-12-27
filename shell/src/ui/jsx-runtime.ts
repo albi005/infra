@@ -1,4 +1,4 @@
-import type * as Gdk from "@gtkx/gi/gdk";
+import * as Gdk from "@gtkx/gi/gdk";
 import type * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import * as LayerShell from "@gtkx/gi/gtk4layershell";
@@ -19,10 +19,8 @@ export type Child = Gtk.Widget | DynamicMount | null | undefined | false | true 
 export interface BaseWidgetProps<W extends Gtk.Widget = Gtk.Widget> {
   readonly class?: Reactive<string>;
   readonly visible?: Reactive<boolean>;
-  readonly sensitive?: Reactive<boolean>;
   readonly name?: string;
   readonly tooltipText?: Reactive<string | null>;
-  readonly tooltipMarkup?: Reactive<string | null>;
   readonly instantTooltip?: Reactive<string | null>;
   readonly instantTooltipMarkup?: Reactive<string | null>;
   readonly halign?: Gtk.Align;
@@ -43,20 +41,11 @@ export interface BoxProps extends BaseWidgetProps<Gtk.Box> {
   readonly homogeneous?: boolean;
 }
 
-export interface CenterBoxProps extends BaseWidgetProps<Gtk.CenterBox> {
-  readonly start?: Gtk.Widget;
-  readonly center?: Gtk.Widget;
-  readonly end?: Gtk.Widget;
-}
+export interface CenterBoxProps extends BaseWidgetProps<Gtk.CenterBox> {}
 
-export interface ButtonProps extends BaseWidgetProps<Gtk.Button> {
-  readonly label?: Reactive<string>;
-  readonly iconName?: Reactive<string>;
-}
+export interface ButtonProps extends BaseWidgetProps<Gtk.Button> {}
 
-export interface MenuButtonProps extends BaseWidgetProps<Gtk.MenuButton> {
-  readonly popover?: Gtk.Popover;
-}
+export interface MenuButtonProps extends BaseWidgetProps<Gtk.MenuButton> {}
 
 export interface PopoverProps extends BaseWidgetProps<Gtk.Popover> {
   readonly hasArrow?: boolean;
@@ -122,9 +111,10 @@ export interface WindowProps extends BaseWidgetProps<Gtk.Window> {
   readonly keyboardMode?: LayerShell.KeyboardMode;
   readonly marginTop?: number;
   readonly marginBottom?: number;
-  readonly marginLeft?: number;
   readonly marginRight?: number;
   readonly hideOnClose?: boolean;
+  readonly onCloseRequest?: () => void;
+  readonly closeOnEscape?: () => void;
 }
 
 export interface IntrinsicElementMap {
@@ -177,14 +167,8 @@ function applyBaseProps<W extends Gtk.Widget>(widget: W, props: BaseWidgetProps<
   if (props.visible !== undefined) {
     bindReactive(props.visible, (v) => widget.setVisible(v));
   }
-  if (props.sensitive !== undefined) {
-    bindReactive(props.sensitive, (s) => widget.setSensitive(s));
-  }
   if (props.tooltipText !== undefined) {
     bindReactive(props.tooltipText, (t) => widget.setTooltipText(t || null));
-  }
-  if (props.tooltipMarkup !== undefined) {
-    bindReactive(props.tooltipMarkup, (t) => widget.setTooltipMarkup(t || null));
   }
   if (props.instantTooltip !== undefined) {
     bindInstantTooltip(widget, props.instantTooltip, false);
@@ -239,9 +223,6 @@ function createIntrinsic<K extends keyof IntrinsicElementMap>(
     case "centerbox": {
       const p = rawProps as CenterBoxProps;
       const cb = new Gtk.CenterBox();
-      if (p.start) cb.setStartWidget(p.start);
-      if (p.center) cb.setCenterWidget(p.center);
-      if (p.end) cb.setEndWidget(p.end);
       for (const child of children) {
         if (isDynamicMount(child)) continue;
         const slot = (child as SlottedWidget)[SLOT_KEY];
@@ -257,8 +238,6 @@ function createIntrinsic<K extends keyof IntrinsicElementMap>(
     case "button": {
       const p = rawProps as ButtonProps;
       const btn = new Gtk.Button();
-      if (p.label !== undefined) bindReactive(p.label, (l) => btn.setLabel(l));
-      if (p.iconName !== undefined) bindReactive(p.iconName, (i) => btn.setIconName(i));
       const firstChild = children.find((c): c is Gtk.Widget => !isDynamicMount(c));
       if (firstChild) btn.setChild(firstChild);
       applyBaseProps(btn, p);
@@ -269,7 +248,6 @@ function createIntrinsic<K extends keyof IntrinsicElementMap>(
     case "menubutton": {
       const p = rawProps as MenuButtonProps;
       const btn = new Gtk.MenuButton();
-      if (p.popover) btn.setPopover(p.popover);
       for (const child of children) {
         if (isDynamicMount(child)) continue;
         if (child instanceof Gtk.Popover) btn.setPopover(child);
@@ -441,16 +419,31 @@ function createIntrinsic<K extends keyof IntrinsicElementMap>(
         if (p.keyboardMode !== undefined) LayerShell.setKeyboardMode(win, p.keyboardMode);
         if (p.marginTop !== undefined) LayerShell.setMargin(win, LayerShell.Edge.TOP, p.marginTop);
         if (p.marginBottom !== undefined) LayerShell.setMargin(win, LayerShell.Edge.BOTTOM, p.marginBottom);
-        if (p.marginLeft !== undefined) LayerShell.setMargin(win, LayerShell.Edge.LEFT, p.marginLeft);
         if (p.marginRight !== undefined) LayerShell.setMargin(win, LayerShell.Edge.RIGHT, p.marginRight);
       }
 
-      if (p.hideOnClose) {
+      if (p.hideOnClose || p.onCloseRequest) {
         const offClose = connectSignal(win, "close-request", () => {
+          p.onCloseRequest?.();
           win.setVisible(false);
           return true;
         });
         onCleanup(offClose);
+      }
+
+      if (p.closeOnEscape) {
+        const onEscape = p.closeOnEscape;
+        const key = new Gtk.EventControllerKey();
+        onCleanup(
+          connectSignal(key, "key-pressed", (keyval: number) => {
+            if (keyval === Gdk.KEY_Escape) {
+              onEscape();
+              return true;
+            }
+            return false;
+          }),
+        );
+        win.addController(key);
       }
 
       const firstChild = children.find((c): c is Gtk.Widget => !isDynamicMount(c));

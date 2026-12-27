@@ -1,7 +1,7 @@
 import { Effect, Fiber, Schedule, Schema } from "effect";
 import { Atom } from "effect/reactivity";
 import { registry } from "../ui/runtime.ts";
-import { runEffect } from "./system.ts";
+import { RUNTIME_DIR } from "./system.ts";
 
 export const HyprWorkspaceSchema = Schema.Struct({
   address: Schema.optional(Schema.String),
@@ -37,10 +37,9 @@ class HyprlandIpcError extends Schema.TaggedError<HyprlandIpcError>()("HyprlandI
   message: Schema.String,
 }) {}
 
-const runtimeDir = process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 1000}`;
 const his = process.env.HYPRLAND_INSTANCE_SIGNATURE || "";
-const socket1 = his ? `${runtimeDir}/hypr/${his}/.socket.sock` : "";
-const socket2 = his ? `${runtimeDir}/hypr/${his}/.socket2.sock` : "";
+const socket1 = his ? `${RUNTIME_DIR}/hypr/${his}/.socket.sock` : "";
+const socket2 = his ? `${RUNTIME_DIR}/hypr/${his}/.socket2.sock` : "";
 
 const RELEVANT_EVENTS = new Set([
   "workspace",
@@ -159,23 +158,38 @@ const refreshState = Effect.fn("Hyprland.refreshState")(function* () {
   }
 });
 
-let refreshScheduled = false;
-function scheduleRefresh() {
-  if (refreshScheduled) return;
-  refreshScheduled = true;
-  queueMicrotask(() => {
-    refreshScheduled = false;
-    runEffect(refreshState());
-  });
+// Serialize & coalesce refreshes so older replies can never overwrite newer state
+let refreshInFlight = false;
+let refreshQueued = false;
+
+function scheduleRefresh(): void {
+  refreshQueued = true;
+  if (refreshInFlight) return;
+  refreshInFlight = true;
+
+  void (async () => {
+    try {
+      while (refreshQueued) {
+        refreshQueued = false;
+        await Effect.runPromise(
+          refreshState().pipe(Effect.catch((err) => Effect.logError("hyprland refresh failed", err))),
+        );
+      }
+    } finally {
+      refreshInFlight = false;
+    }
+  })();
 }
 
 const listenOnce = Effect.fn("Hyprland.listenOnce")(function* () {
   if (!socket2) return;
-  yield* refreshState().pipe(Effect.catch(() => Effect.void));
+  scheduleRefresh();
 
   yield* Effect.callback<void, HyprlandIpcError>((resume) => {
+    const decoder = new TextDecoder();
     let buffer = "";
     let sockRef: { end(): void } | null = null;
+    let cancelled = false;
     let settled = false;
     const done = (eff: Effect.Effect<void, HyprlandIpcError>) => {
       if (settled) return;
@@ -187,10 +201,14 @@ const listenOnce = Effect.fn("Hyprland.listenOnce")(function* () {
       unix: socket2,
       socket: {
         open(sock) {
+          if (cancelled) {
+            sock.end();
+            return;
+          }
           sockRef = sock;
         },
         data(_sock, chunk) {
-          buffer += new TextDecoder().decode(chunk);
+          buffer += decoder.decode(chunk, { stream: true });
           let nl = buffer.indexOf("\n");
           while (nl !== -1) {
             const line = buffer.slice(0, nl);
@@ -218,12 +236,14 @@ const listenOnce = Effect.fn("Hyprland.listenOnce")(function* () {
     });
 
     return Effect.sync(() => {
+      cancelled = true;
       sockRef?.end();
+      sockRef = null;
     });
   });
 });
 
-let listenerFiber: Fiber.Fiber<void, HyprlandIpcError> | null = null;
+let listenerFiber: Fiber.Fiber<void, never> | null = null;
 
 export function startHyprlandListener(): void {
   if (listenerFiber || !socket2) return;
@@ -246,12 +266,13 @@ export function stopHyprlandListener(): void {
  * Switch workspace using Hyprland 0.57 Lua-safe dispatcher syntax (matches hyprland.lua).
  * Named workspaces (T, M, O, B) have no numeric `id` in Hyprland 0.57 JSON.
  */
-export const focusWorkspace = Effect.fn("Hyprland.focusWorkspace")(function* (ws: HyprWorkspace) {
-  if (/^-?[0-9]+$/.test(ws.name)) {
-    const id = ws.id ?? Number(ws.name);
-    yield* socketRequest(`dispatch hl.dsp.focus{ workspace = ${id} }`);
-  } else {
-    const safe = ws.name.replace(/'/g, "");
-    yield* socketRequest(`dispatch hl.dsp.focus{ workspace = 'name:${safe}' }`);
-  }
-});
+export function focusWorkspace(ws: HyprWorkspace): void {
+  const cmd = /^-?[0-9]+$/.test(ws.name)
+    ? `dispatch hl.dsp.focus{ workspace = ${ws.id ?? Number(ws.name)} }`
+    : `dispatch hl.dsp.focus{ workspace = 'name:${ws.name.replace(/'/g, "")}' }`;
+  Effect.runFork(
+    socketRequest(cmd).pipe(
+      Effect.catch((err) => Effect.logError("hyprland focusWorkspace failed", err)),
+    ),
+  );
+}

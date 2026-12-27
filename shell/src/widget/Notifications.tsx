@@ -13,11 +13,18 @@ import {
   notifCountAtom,
   notificationsAtom,
 } from "../services/astal.ts";
+import { activePanelAtom, closePanel } from "../services/panels.ts";
 import { bindPress } from "../ui/press.ts";
 import { connectSignal, For, onCleanup, registry } from "../ui/runtime.ts";
 
-export const drawerOpenAtom = Atom.make(false).pipe(Atom.keepAlive);
-export const popupsAtom = Atom.make<readonly AstalNotifd.Notification[]>([]).pipe(Atom.keepAlive);
+interface VersionedNotification {
+  readonly notification: AstalNotifd.Notification;
+  readonly rev: number;
+}
+
+const popupsAtom = Atom.make<readonly VersionedNotification[]>([]).pipe(Atom.keepAlive);
+const notifRevisions = new Map<number, number>();
+const notifRevTickAtom = Atom.make(0).pipe(Atom.keepAlive);
 
 function isCritical(n: AstalNotifd.Notification): boolean {
   return n.getUrgency() === Urgency.CRITICAL;
@@ -31,7 +38,7 @@ function timeoutMsFor(n: AstalNotifd.Notification): number {
 }
 
 function removePopup(id: number): void {
-  registry.update(popupsAtom, (prev) => prev.filter((n) => n.getId() !== id));
+  registry.update(popupsAtom, (prev) => prev.filter((item) => item.notification.getId() !== id));
 }
 
 function hasThemeIcon(name?: string | null): boolean {
@@ -88,6 +95,15 @@ function resolveIcon(n: AstalNotifd.Notification): ResolvedIcon {
   return { kind: "fallback" };
 }
 
+function getSyncTag(n: AstalNotifd.Notification): string | null {
+  try {
+    const val = n.getHint("x-canonical-private-synchronous")?.recursiveUnpack();
+    return typeof val === "string" && val.length > 0 ? val : null;
+  } catch {
+    return null;
+  }
+}
+
 let subscribed = false;
 
 function ensureSubscribed(): void {
@@ -95,32 +111,45 @@ function ensureSubscribed(): void {
   subscribed = true;
 
   const notifd = getNotifd();
+  // Let NotificationCard manage toast expiry (so hover-pause & history drawer both work)
+  notifd.setIgnoreTimeout(true);
 
   connectSignal(notifd, "notified", (id: number, replaced: boolean) => {
     const n = notifd.getNotification(id);
     if (!n) return;
+
+    // Deduplicate notifications sharing an `x-canonical-private-synchronous` tag (e.g. nightlight, imgopt)
+    const syncTag = getSyncTag(n);
+    if (syncTag) {
+      for (const existing of [...(notifd.getNotifications() ?? [])]) {
+        if (existing.getId() === id) continue;
+        if (getSyncTag(existing) === syncTag) {
+          removePopup(existing.getId());
+          existing.dismiss();
+        }
+      }
+    }
+
+    const rev = (notifRevisions.get(id) ?? 0) + 1;
+    notifRevisions.set(id, rev);
+    registry.update(notifRevTickAtom, (t) => t + 1);
+
     if (notifd.getDontDisturb() && !isCritical(n)) return;
 
+    const entry: VersionedNotification = { notification: n, rev };
     registry.update(popupsAtom, (prev) => {
-      if (replaced && prev.some((item) => item.getId() === id)) {
-        return prev.map((item) => (item.getId() === id ? n : item));
+      if (replaced && prev.some((item) => item.notification.getId() === id)) {
+        return prev.map((item) => (item.notification.getId() === id ? entry : item));
       }
-      const filtered = prev.filter((item) => item.getId() !== id);
-      return [n, ...filtered].slice(0, 5);
+      const filtered = prev.filter((item) => item.notification.getId() !== id);
+      return [entry, ...filtered].slice(0, 5);
     });
   });
 
   connectSignal(notifd, "resolved", (id: number) => {
+    notifRevisions.delete(id);
     removePopup(id);
   });
-}
-
-export function toggleDrawer(): void {
-  registry.update(drawerOpenAtom, (open) => !open);
-}
-
-export function closeDrawer(): void {
-  registry.set(drawerOpenAtom, false);
 }
 
 export function toggleDnd(): void {
@@ -130,17 +159,15 @@ export function toggleDnd(): void {
 
 export function clearAll(): void {
   registry.set(popupsAtom, []);
+  notifRevisions.clear();
   for (const n of [...(getNotifd().getNotifications() ?? [])]) {
     n.dismiss();
   }
 }
 
 export const notificationState = {
-  drawerOpen: drawerOpenAtom,
   dnd: dndAtom,
   count: notifCountAtom,
-  toggleDrawer,
-  closeDrawer,
   toggleDnd,
   clearAll,
 };
@@ -328,13 +355,7 @@ function NotificationCard({
   );
 }
 
-export function NotificationPopups({
-  application,
-  suppressed,
-}: {
-  application: Gtk.Application;
-  suppressed: Atom.Atom<boolean>;
-}) {
+export function NotificationPopups({ application }: { application: Gtk.Application }) {
   ensureSubscribed();
 
   return (
@@ -350,7 +371,7 @@ export function NotificationPopups({
       marginRight={10}
       hideOnClose
       visible={(get) =>
-        get(popupsAtom).length > 0 && !get(drawerOpenAtom) && !get(suppressed)
+        get(popupsAtom).length > 0 && get(activePanelAtom) === null
       }
       application={application}
     >
@@ -360,9 +381,12 @@ export function NotificationPopups({
         spacing={8}
         widthRequest={372}
       >
-        <For each={popupsAtom} key={(n) => n.getId()}>
-          {(notification) => (
-            <NotificationCard notification={notification} isToast={true} />
+        <For
+          each={popupsAtom}
+          key={(item) => `${item.notification.getId()}:${item.rev}`}
+        >
+          {(item) => (
+            <NotificationCard notification={item.notification} isToast={true} />
           )}
         </For>
       </box>
@@ -373,29 +397,18 @@ export function NotificationPopups({
 export function NotificationDrawer({ application }: { application: Gtk.Application }) {
   ensureSubscribed();
 
-  const historyAtom = Atom.readable((get) =>
-    [...get(notificationsAtom)].sort(
-      (a, b) => Number(b.getTime() - a.getTime()) || b.getId() - a.getId(),
-    ),
-  );
-
-  const setupEscape = (win: Gtk.Window) => {
-    const key = new Gtk.EventControllerKey();
-    onCleanup(
-      connectSignal(key, "key-pressed", (keyval: number) => {
-        if (keyval === Gdk.KEY_Escape) {
-          closeDrawer();
-          return true;
-        }
-        return false;
-      }),
-    );
-    win.addController(key);
-  };
+  const historyAtom = Atom.readable((get) => {
+    get(notifRevTickAtom);
+    return [...get(notificationsAtom)]
+      .sort((a, b) => Number(b.getTime() - a.getTime()) || b.getId() - a.getId())
+      .map((notification) => ({
+        notification,
+        rev: notifRevisions.get(notification.getId()) ?? 0,
+      }));
+  });
 
   return (
     <window
-      ref={setupEscape}
       name="shell-notifications-drawer"
       namespace="shell-notifications"
       class="drawer-window"
@@ -405,8 +418,9 @@ export function NotificationDrawer({ application }: { application: Gtk.Applicati
       anchors={["top", "right"]}
       marginTop={35}
       marginRight={10}
-      hideOnClose
-      visible={drawerOpenAtom}
+      onCloseRequest={closePanel}
+      closeOnEscape={closePanel}
+      visible={(get) => get(activePanelAtom) === "notifications"}
       application={application}
     >
       <box
@@ -440,7 +454,7 @@ export function NotificationDrawer({ application }: { application: Gtk.Applicati
           </button>
           <button
             class="drawer-close-btn"
-            onPress={closeDrawer}
+            onPress={closePanel}
             tooltipText="Close"
           >
             <label class="icon drawer-close-icon" label="close" />
@@ -464,9 +478,12 @@ export function NotificationDrawer({ application }: { application: Gtk.Applicati
           maxContentHeight={540}
         >
           <box orientation={Gtk.Orientation.VERTICAL} spacing={8}>
-            <For each={historyAtom} key={(n) => n.getId()}>
-              {(notification) => (
-                <NotificationCard notification={notification} isToast={false} />
+            <For
+              each={historyAtom}
+              key={(item) => `${item.notification.getId()}:${item.rev}`}
+            >
+              {(item) => (
+                <NotificationCard notification={item.notification} isToast={false} />
               )}
             </For>
           </box>
