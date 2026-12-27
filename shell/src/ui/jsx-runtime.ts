@@ -417,7 +417,14 @@ function createIntrinsic<K extends keyof IntrinsicElementMap>(
       const p = rawProps as WindowProps;
       const win = new Gtk.Window();
       win.setDecorated(false);
-      win.setResizable(false);
+      // Stretched edge-to-edge bars must be resizable so the compositor can expand them
+      // across the full monitor; floating popups/drawers must be non-resizable so GTK4
+      // sizes them to their natural content height (including ScrolledWindow).
+      const anchors = p.anchors ?? [];
+      const stretched =
+        (anchors.includes("left") && anchors.includes("right")) ||
+        (anchors.includes("top") && anchors.includes("bottom"));
+      win.setResizable(stretched);
       if (p.application) win.setApplication(p.application);
 
       if (LayerShell.isSupported()) {
