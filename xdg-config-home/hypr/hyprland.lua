@@ -112,6 +112,9 @@ hl.config{
         -- See https://wiki.hyprland.org/Configuring/Master-Layout/ for more
         --new_is_master = true
     },
+    binds = {
+        scroll_event_delay = 0, -- allow rapid Super+scroll workspace switching without cooldown bleed-through
+    },
     misc = {
         force_default_wallpaper = 0, -- select default wallpaper: 0 -> generic, 2 -> uwu
         splash_font_family = 'Cascadia Code',
