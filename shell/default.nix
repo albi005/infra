@@ -200,6 +200,8 @@ let
     SHELL_GIR_DIR = "${girSysroot}/share/gir-1.0";
 
     shellHook = ''
+      export PS1="\[\e[1;34m\][dev-shell]\[\e[0m\] $PS1"
+
       # Find shell/ directory whether invoked from repo root or shell/
       shell_dir=""
       if [[ -f "$PWD/src/shell.ts" ]]; then
