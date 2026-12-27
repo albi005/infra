@@ -4,6 +4,7 @@ import { activePanelAtom, type ActivePanel, closePanel } from "../services/panel
 import type { Child } from "./jsx-runtime.ts";
 import { bindReactive, connectSignal, onCleanup, type Reactive, registry } from "./runtime.ts";
 
+const BAR_HEIGHT_PX = 27;
 const CLOSE_DISTANCE_PX = 160;
 const FAR_DRIFT_CLOSE_PX = 120;
 
@@ -47,6 +48,8 @@ export function OverlayPanel(props: {
   let armed = false;
   let initialFarDist: number | null = null;
   let draggingInside = false;
+  let lastY = Number.POSITIVE_INFINITY;
+  let lastDist = Number.POSITIVE_INFINITY;
 
   const isOpen = () => registry.get(activePanelAtom) === props.panel;
 
@@ -56,6 +59,8 @@ export function OverlayPanel(props: {
         armed = false;
         initialFarDist = null;
         draggingInside = false;
+        lastY = Number.POSITIVE_INFINITY;
+        lastDist = Number.POSITIVE_INFINITY;
       }
     }),
   );
@@ -84,13 +89,15 @@ export function OverlayPanel(props: {
     );
     backdrop.addController(click);
 
-    // Close when cursor moves sufficiently far away from the card (or leaves the monitor)
+    // Close when cursor moves sufficiently far away from the card (or leaves to another monitor)
     const motion = new Gtk.EventControllerMotion();
     onCleanup(
       connectSignal(motion, "motion", (x: number, y: number) => {
         if (!isOpen() || !cardRef || draggingInside) return;
         const dist = distanceToCard(backdrop, cardRef, x, y);
         if (dist === null) return;
+        lastY = y;
+        lastDist = dist;
 
         if (dist <= CLOSE_DISTANCE_PX) {
           armed = true;
@@ -106,9 +113,10 @@ export function OverlayPanel(props: {
     );
     onCleanup(
       connectSignal(motion, "leave", () => {
-        if (isOpen() && armed && !draggingInside) {
-          handleClose();
-        }
+        if (!isOpen() || !armed || draggingInside) return;
+        // Moving straight up onto the top bar near the popup shouldn't close it before clicking another bar button
+        if (lastY < 24 && lastDist <= CLOSE_DISTANCE_PX) return;
+        handleClose();
       }),
     );
     backdrop.addController(motion);
@@ -116,7 +124,7 @@ export function OverlayPanel(props: {
 
   const setupCardSlot = (slot: Gtk.Box) => {
     cardRef = slot;
-    slot.setMarginTop(props.marginTop ?? 35);
+    slot.setMarginTop(Math.max(0, (props.marginTop ?? 35) - BAR_HEIGHT_PX));
     bindReactive(props.marginRight ?? 10, (right) => {
       slot.setMarginEnd(right);
     });
@@ -131,6 +139,7 @@ export function OverlayPanel(props: {
       exclusivity="ignore"
       keyboardMode={LayerShell.KeyboardMode.ON_DEMAND}
       anchors={["top", "bottom", "left", "right"]}
+      marginTop={BAR_HEIGHT_PX}
       onCloseRequest={handleClose}
       closeOnEscape={handleClose}
       visible={(get) => get(activePanelAtom) === props.panel}
