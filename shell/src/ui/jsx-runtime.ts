@@ -408,7 +408,7 @@ function createIntrinsic<K extends keyof IntrinsicElementMap>(
       const p = rawProps as WindowProps;
       const win = new Gtk.Window();
       win.setDecorated(false);
-      win.setDefaultSize(1, 1);
+      win.setResizable(false);
       if (p.application) win.setApplication(p.application);
 
       if (LayerShell.isSupported()) {
