@@ -131,7 +131,7 @@ gv select last selection
 
 ## Notes
 
-- Before editing the `ags` config run `ags init` to set up JavaScript types
+- To hack on the desktop shell (`shell/`) with live hot-reload, run `nix develop .#shell` then `cd shell && bun dev`
 - Desktop layers:
   1. Linux (Kernel)
   2. systemd (Init System)

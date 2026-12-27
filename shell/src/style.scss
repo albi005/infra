@@ -662,3 +662,22 @@ calendar.quick-calendar {
     font-size: 15px;
   }
 }
+
+// ---------------------------------------------------------------------------
+// Instant hover tooltips (0ms Gtk.Popover on bar buttons)
+// ---------------------------------------------------------------------------
+popover.instant-tooltip {
+  background: transparent;
+
+  > contents {
+    background-color: rgba(24, 24, 37, 0.97);
+    border: 1px solid $surface1;
+    border-radius: 7px;
+    padding: 4px 8px;
+    margin-top: 4px;
+    color: $text;
+    font-family: $font-sans;
+    font-size: 12px;
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.35);
+  }
+}

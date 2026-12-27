@@ -226,7 +226,7 @@ function TrayButton({ item }: { item: AstalTray.TrayItem }) {
     <button
       ref={setup}
       class="bar-btn tray-btn"
-      tooltipMarkup={(get) => get(tooltip) || null}
+      instantTooltipMarkup={(get) => get(tooltip) || null}
     >
       <box halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER}>
         <image
@@ -306,7 +306,7 @@ function Volume() {
       class={(get) =>
         `bar-menu-btn vol-btn${get(speakerMutedAtom) ? " muted" : ""}`
       }
-      tooltipText="Click: audio controls • Right-click: mute • Scroll: volume"
+      instantTooltip="Click: audio controls • Right-click: mute • Scroll: volume"
     >
       <box spacing={5}>
         <label
@@ -476,7 +476,7 @@ function NotificationBell() {
         },
         secondary: toggleDnd,
       }}
-      tooltipText="Notifications (Right-click: DND)"
+      instantTooltip="Notifications (Right-click: DND)"
     >
       <box spacing={4}>
         <label
@@ -510,7 +510,7 @@ function Clock() {
         `bar-btn clock-btn${get(quickMenuState.open) ? " open" : ""}`
       }
       onPress={() => quickMenuState.toggle()}
-      tooltipText="Calendar, Quick Controls & Power (SUPER+X)"
+      instantTooltip="Calendar, Quick Controls & Power (SUPER+X)"
     >
       <label class="bar-text clock-label" label={clockAtom} />
     </button>

@@ -32,7 +32,7 @@ in
   services.comin.desktop.enable = true; # desktop notifications on comin deploys
   services.gvfs.enable = true; # GNOME virtual file system
   services.printing.enable = true;
-  services.upower.enable = true; # required by ags battery widget
+  services.upower.enable = true; # required by desktop-shell battery widget
 
   # Explicit portal routing so file pickers, screen sharing, and dark-mode queries always work
   xdg.portal.config.hyprland = {

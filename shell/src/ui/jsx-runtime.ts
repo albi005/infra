@@ -12,6 +12,7 @@ import {
   onCleanup,
   type Reactive,
 } from "./runtime.ts";
+import { bindInstantTooltip } from "./tooltip.ts";
 
 export type Child = Gtk.Widget | DynamicMount | null | undefined | false | true | Child[];
 
@@ -22,6 +23,8 @@ export interface BaseWidgetProps<W extends Gtk.Widget = Gtk.Widget> {
   readonly name?: string;
   readonly tooltipText?: Reactive<string | null>;
   readonly tooltipMarkup?: Reactive<string | null>;
+  readonly instantTooltip?: Reactive<string | null>;
+  readonly instantTooltipMarkup?: Reactive<string | null>;
   readonly halign?: Gtk.Align;
   readonly valign?: Gtk.Align;
   readonly hexpand?: boolean;
@@ -182,6 +185,12 @@ function applyBaseProps<W extends Gtk.Widget>(widget: W, props: BaseWidgetProps<
   }
   if (props.tooltipMarkup !== undefined) {
     bindReactive(props.tooltipMarkup, (t) => widget.setTooltipMarkup(t || null));
+  }
+  if (props.instantTooltip !== undefined) {
+    bindInstantTooltip(widget, props.instantTooltip, false);
+  }
+  if (props.instantTooltipMarkup !== undefined) {
+    bindInstantTooltip(widget, props.instantTooltipMarkup, true);
   }
   if (props.halign !== undefined) widget.setHalign(props.halign);
   if (props.valign !== undefined) widget.setValign(props.valign);
