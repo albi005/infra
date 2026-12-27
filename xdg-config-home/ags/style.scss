@@ -31,7 +31,7 @@ $font-icons: "Material Symbols Rounded";
 }
 
 // ---------------------------------------------------------------------------
-// Top Bar (27px, Catppuccin Mocha, flush full-height rectangular hovers)
+// Top Bar (27px, Catppuccin Mocha, instant flush full-height rectangular hovers)
 // ---------------------------------------------------------------------------
 window.bar-window {
   background-color: $base;
@@ -48,7 +48,8 @@ window.bar-window {
 }
 
 // Uniform full-height rectangular bar buttons (matching workspace tabs)
-.bar button.bar-btn {
+.bar button.bar-btn,
+.bar menubutton.bar-menu-btn > button {
   min-height: 27px;
   min-width: 0;
   padding: 0 8px;
@@ -64,7 +65,8 @@ window.bar-window {
   font-weight: 600;
   transition: none;
 
-  &:hover {
+  &:hover,
+  &:checked {
     background-color: $hover-bg;
   }
 }
@@ -113,19 +115,24 @@ window.bar-window {
 .bar button.tray-btn {
   min-width: 28px;
   padding: 0;
+
+  .tray-fallback-icon {
+    font-size: 16px;
+    color: $subtext1;
+  }
 }
 
 // Volume
-.bar button.vol-btn {
+.bar menubutton.vol-btn > button {
   padding: 0 8px;
 
   .vol-icon {
     font-size: 17px;
   }
+}
 
-  &.muted {
-    color: $overlay0;
-  }
+.bar menubutton.vol-btn.muted > button {
+  color: $overlay0;
 }
 
 // Battery (laptops only)
@@ -173,14 +180,210 @@ window.bar-window {
   }
 }
 
-// Clock (flush to right edge)
-.bar .clock-box {
+// Clock (flush to right edge, clickable for calendar + quick controls)
+.bar button.clock-btn {
   padding: 0 10px;
   color: $text;
+
+  &.open {
+    background-color: $hover-bg;
+  }
 }
 
 // ---------------------------------------------------------------------------
-// Notifications (Overlay Toasts + History/DND Drawer)
+// Audio Popover (anchored to Volume menubutton)
+// ---------------------------------------------------------------------------
+popover.audio-popover > contents {
+  background-color: rgba(24, 24, 37, 0.97);
+  border: 1px solid $surface1;
+  border-radius: 12px;
+  padding: 12px;
+  color: $text;
+  font-family: $font-sans;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+}
+
+.audio-mute-btn {
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border: none;
+  border-radius: 6px;
+  background-color: $surface0;
+  background-image: none;
+  box-shadow: none;
+  color: $text;
+  transition: none;
+
+  &:hover {
+    background-color: $surface1;
+  }
+
+  &.muted {
+    color: $overlay0;
+  }
+
+  .audio-pop-icon {
+    font-size: 18px;
+  }
+}
+
+scale.audio-slider {
+  trough {
+    min-height: 6px;
+    border-radius: 3px;
+    background-color: $surface0;
+  }
+
+  highlight {
+    min-height: 6px;
+    border-radius: 3px;
+    background-color: $blue;
+  }
+
+  slider {
+    min-width: 14px;
+    min-height: 14px;
+    border-radius: 7px;
+    background-color: $text;
+    border: none;
+    box-shadow: none;
+  }
+}
+
+.audio-pct {
+  font-family: $font-mono;
+  font-size: 12px;
+  font-weight: 600;
+  color: $subtext1;
+}
+
+.audio-section-title {
+  font-size: 11px;
+  font-weight: 700;
+  color: $overlay0;
+  margin-top: 2px;
+}
+
+.audio-sink-btn {
+  min-height: 28px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background-color: transparent;
+  background-image: none;
+  box-shadow: none;
+  color: $subtext1;
+  font-size: 12px;
+  transition: none;
+
+  &:hover {
+    background-color: $surface0;
+    color: $text;
+  }
+
+  &.active {
+    background-color: $surface0;
+    color: $blue;
+    font-weight: 600;
+  }
+
+  .audio-sink-check {
+    font-size: 15px;
+  }
+}
+
+.audio-footer-btn {
+  min-height: 28px;
+  padding: 4px 8px;
+  border: none;
+  border-radius: 6px;
+  background-color: $surface0;
+  background-image: none;
+  box-shadow: none;
+  color: $text;
+  font-size: 12px;
+  font-weight: 600;
+  transition: none;
+
+  &:hover {
+    background-color: $surface1;
+  }
+
+  &.muted {
+    color: $red;
+  }
+
+  .audio-footer-icon {
+    font-size: 16px;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// OSD (Floating Volume / Brightness / Mic Pill)
+// ---------------------------------------------------------------------------
+window.osd-window {
+  background-color: transparent;
+}
+
+.osd-pill {
+  background-color: rgba(24, 24, 37, 0.94);
+  border: 1px solid $surface1;
+  border-radius: 12px;
+  padding: 10px 16px;
+  color: $text;
+  font-family: $font-sans;
+
+  &.muted {
+    .osd-icon,
+    .osd-label {
+      color: $overlay0;
+    }
+
+    levelbar.osd-bar block.filled {
+      background-color: $overlay0;
+    }
+  }
+}
+
+.osd-icon {
+  font-size: 20px;
+  color: $blue;
+}
+
+.osd-label {
+  font-family: $font-mono;
+  font-size: 13px;
+  font-weight: 600;
+  color: $text;
+}
+
+levelbar.osd-bar {
+  trough {
+    min-height: 6px;
+    border-radius: 3px;
+    background-color: $surface0;
+    padding: 0;
+    border: none;
+  }
+
+  block.filled {
+    min-height: 6px;
+    border-radius: 3px;
+    background-color: $blue;
+    border: none;
+  }
+
+  block.empty {
+    min-height: 6px;
+    border-radius: 3px;
+    background-color: transparent;
+    border: none;
+  }
+}
+
+// ---------------------------------------------------------------------------
+// Notifications (Overlay Toasts + History/DND Drawer + Quick Menu)
 // ---------------------------------------------------------------------------
 window.toast-window,
 window.drawer-window {
@@ -291,7 +494,7 @@ window.drawer-window {
   }
 }
 
-// History & DND Drawer
+// History & DND Drawer / Quick Menu Card
 .drawer-card {
   background-color: rgba(24, 24, 37, 0.96);
   border: 1px solid $surface1;
@@ -360,4 +563,102 @@ window.drawer-window {
   padding: 14px 0 18px 0;
   font-size: 13px;
   color: $overlay0;
+}
+
+// Quick Menu (Calendar + Toggles + Power)
+calendar.quick-calendar {
+  background-color: $base;
+  border: 1px solid $surface0;
+  border-radius: 8px;
+  padding: 6px;
+  color: $text;
+  font-family: $font-sans;
+  font-size: 12px;
+
+  > header {
+    border-bottom: 1px solid $surface0;
+    margin-bottom: 4px;
+  }
+
+  > grid > label.today {
+    font-weight: 700;
+    color: $blue;
+  }
+
+  > grid > label:selected {
+    background-color: $blue;
+    color: $crust;
+    border-radius: 6px;
+    font-weight: 700;
+  }
+}
+
+.quick-tile {
+  min-height: 34px;
+  padding: 4px 10px;
+  border: none;
+  border-radius: 8px;
+  background-color: $surface0;
+  background-image: none;
+  box-shadow: none;
+  color: $text;
+  font-size: 12px;
+  font-weight: 600;
+  transition: none;
+
+  &:hover {
+    background-color: $surface1;
+  }
+
+  &.active {
+    background-color: $blue;
+    color: $crust;
+
+    &:hover {
+      background-color: $blue;
+      color: $crust;
+    }
+  }
+
+  .quick-tile-icon {
+    font-size: 16px;
+  }
+}
+
+.power-btn {
+  min-height: 30px;
+  padding: 4px 6px;
+  border: none;
+  border-radius: 8px;
+  background-color: $surface0;
+  background-image: none;
+  box-shadow: none;
+  color: $subtext1;
+  font-size: 12px;
+  font-weight: 600;
+  transition: none;
+
+  &:hover {
+    background-color: $surface1;
+    color: $text;
+  }
+
+  &.danger:hover {
+    background-color: rgba(243, 139, 168, 0.25);
+    color: $red;
+  }
+
+  &.confirm {
+    background-color: $red;
+    color: $crust;
+
+    &:hover {
+      background-color: $red;
+      color: $crust;
+    }
+  }
+
+  .power-icon {
+    font-size: 15px;
+  }
 }

@@ -7,6 +7,8 @@ import {
   NotificationPopups,
   notificationState,
 } from "./widget/Notifications"
+import { OSD, showBrightnessOsd, showMicOsd } from "./widget/OSD"
+import { QuickMenu, quickMenuState } from "./widget/QuickMenu"
 
 app.start({
   instanceName: "ags",
@@ -16,6 +18,7 @@ app.start({
     const cmd = argv.join(" ").trim()
     switch (cmd) {
       case "notifications toggle":
+        quickMenuState.close()
         notificationState.toggleDrawer()
         res("ok")
         return
@@ -27,6 +30,18 @@ app.start({
         notificationState.clearAll()
         res("ok")
         return
+      case "quick toggle":
+        quickMenuState.toggle()
+        res("ok")
+        return
+      case "osd brightness":
+        void showBrightnessOsd()
+        res("ok")
+        return
+      case "osd mic":
+        showMicOsd()
+        res("ok")
+        return
       default:
         res(`unknown request: ${cmd}`)
     }
@@ -34,8 +49,10 @@ app.start({
   main() {
     const monitors = createBinding(app, "monitors")
 
-    NotificationPopups()
+    NotificationPopups({ suppressed: quickMenuState.open })
     NotificationDrawer()
+    QuickMenu()
+    OSD()
 
     return (
       <For each={monitors}>

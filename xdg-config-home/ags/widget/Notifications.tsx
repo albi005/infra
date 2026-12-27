@@ -3,7 +3,7 @@ import { Astal, Gdk, Gtk } from "ags/gtk4"
 import GLib from "gi://GLib"
 import Pango from "gi://Pango"
 import AstalNotifd from "gi://AstalNotifd"
-import { createBinding, createComputed, createState, For, onCleanup } from "ags"
+import { Accessor, createBinding, createComputed, createState, For, onCleanup } from "ags"
 
 const notifd = AstalNotifd.get_default()
 
@@ -307,10 +307,13 @@ function NotificationCard({ notification: n, isToast }: CardProps) {
   )
 }
 
-export function NotificationPopups() {
+export function NotificationPopups({ suppressed }: { suppressed: Accessor<boolean> }) {
   ensureSubscribed()
   const { TOP, RIGHT } = Astal.WindowAnchor
-  const visible = createComputed([popups, drawerOpen], (list, open) => list.length > 0 && !open)
+  const visible = createComputed(
+    [popups, drawerOpen, suppressed],
+    (list, open, sup) => list.length > 0 && !open && !sup,
+  )
 
   return (
     <window

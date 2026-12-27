@@ -8,8 +8,10 @@ import AstalTray from "gi://AstalTray"
 import AstalWp from "gi://AstalWp"
 import { createBinding, createComputed, For, onCleanup, With } from "ags"
 import { createPoll } from "ags/time"
+import { execAsync } from "ags/process"
 import { getHyprland } from "../lib/hyprland"
 import { notificationState } from "./Notifications"
+import { quickMenuState } from "./QuickMenu"
 
 const HU_DAYS = ["v.", "h.", "k.", "sze.", "cs.", "p.", "szo."]
 
@@ -239,7 +241,14 @@ function TrayButton({ item }: { item: AstalTray.TrayItem }) {
 
   return (
     <button $={setup} class="bar-btn tray-btn" tooltipMarkup={tooltip((t) => t || "")}>
-      <image gicon={gicon} pixelSize={16} />
+      <box halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER}>
+        <image visible={gicon((g) => Boolean(g))} gicon={gicon} pixelSize={16} />
+        <label
+          class="icon tray-fallback-icon"
+          visible={gicon((g) => !g)}
+          label="apps"
+        />
+      </box>
     </button>
   )
 }
@@ -254,18 +263,22 @@ function SysTray() {
 }
 
 function Volume() {
-  const speaker = wp?.audio?.defaultSpeaker
-  if (!speaker) return <box visible={false} />
+  const audio = wp?.audio
+  const speaker = audio?.defaultSpeaker
+  if (!audio || !speaker) return <box visible={false} />
 
   const volume = createBinding(speaker, "volume")
   const muted = createBinding(speaker, "mute")
+  const speakers = createBinding(audio, "speakers")((list) => list ?? [])
+  const mic = audio.defaultMicrophone
+  const micMuted = mic ? createBinding(mic, "mute") : null
 
   const icon = createComputed([muted, volume], (m, v) =>
     volumeIconName(m, Math.round(v * 100)),
   )
   const label = volume((v) => `${Math.round(v * 100)}%`)
 
-  const setupScroll = (btn: Gtk.Button) => {
+  const setupInteractions = (btn: Gtk.Widget) => {
     const scroll = new Gtk.EventControllerScroll({
       flags: Gtk.EventControllerScrollFlags.VERTICAL,
     })
@@ -276,21 +289,124 @@ function Volume() {
       return true
     })
     btn.add_controller(scroll)
+
+    // Middle-click or right-click quick-mutes without opening the popover
+    const quickMute = new Gtk.GestureClick()
+    quickMute.set_button(3)
+    quickMute.connect("released", () => {
+      speaker.mute = !speaker.mute
+    })
+    btn.add_controller(quickMute)
   }
 
   return (
-    <button
-      $={setupScroll}
-      class={muted((m) => `bar-btn vol-btn${m ? " muted" : ""}`)}
-      onClicked={() => {
-        speaker.mute = !speaker.mute
-      }}
+    <menubutton
+      $={setupInteractions}
+      class={muted((m) => `bar-menu-btn vol-btn${m ? " muted" : ""}`)}
+      tooltipText="Click: audio controls • Right-click: mute • Scroll: volume"
     >
       <box spacing={5}>
         <label class="icon vol-icon" label={icon} />
         <label class="bar-text" label={label} />
       </box>
-    </button>
+
+      <popover class="audio-popover" hasArrow={false}>
+        <box
+          class="audio-popover-box"
+          orientation={Gtk.Orientation.VERTICAL}
+          spacing={10}
+          widthRequest={280}
+        >
+          <box spacing={8} valign={Gtk.Align.CENTER}>
+            <button
+              class={muted((m) => `audio-mute-btn${m ? " muted" : ""}`)}
+              onClicked={() => {
+                speaker.mute = !speaker.mute
+              }}
+              tooltipText="Toggle mute"
+            >
+              <label class="icon audio-pop-icon" label={icon} />
+            </button>
+            <slider
+              class="audio-slider"
+              hexpand
+              min={0}
+              max={1.5}
+              value={volume}
+              onChangeValue={(self: Gtk.Scale) => {
+                speaker.volume = self.get_value()
+              }}
+            />
+            <label class="audio-pct" label={label} widthChars={4} xalign={1} />
+          </box>
+
+          {/* Output sink switcher when multiple sinks exist */}
+          <box
+            orientation={Gtk.Orientation.VERTICAL}
+            spacing={4}
+            visible={speakers((list) => list.length > 1)}
+          >
+            <label class="audio-section-title" label="Output" halign={Gtk.Align.START} />
+            <For each={speakers}>
+              {(sink) => {
+                const isDef = createBinding(sink, "isDefault")
+                const desc = createBinding(sink, "description")
+                return (
+                  <button
+                    class={isDef((d) => `audio-sink-btn${d ? " active" : ""}`)}
+                    onClicked={() => sink.set_is_default(true)}
+                  >
+                    <box spacing={6}>
+                      <label
+                        class="icon audio-sink-check"
+                        label={isDef((d) => (d ? "check" : "speaker"))}
+                      />
+                      <label
+                        label={desc((d) => d || sink.name || "Speaker")}
+                        halign={Gtk.Align.START}
+                        ellipsize={Pango.EllipsizeMode.END}
+                        hexpand
+                      />
+                    </box>
+                  </button>
+                )
+              }}
+            </For>
+          </box>
+
+          {/* Footer: mic mute + pavucontrol */}
+          <box spacing={6} homogeneous>
+            {mic && micMuted && (
+              <button
+                class={micMuted((m) => `audio-footer-btn${m ? " muted" : ""}`)}
+                onClicked={() => {
+                  mic.mute = !mic.mute
+                }}
+              >
+                <box spacing={5} halign={Gtk.Align.CENTER}>
+                  <label
+                    class="icon audio-footer-icon"
+                    label={micMuted((m) => (m ? "mic_off" : "mic"))}
+                  />
+                  <label label={micMuted((m) => (m ? "Mic Muted" : "Mic Live"))} />
+                </box>
+              </button>
+            )}
+            <button
+              class="audio-footer-btn"
+              onClicked={() => {
+                void execAsync(["pavucontrol"]).catch(() => void 0)
+              }}
+            >
+              <box spacing={5} halign={Gtk.Align.CENTER}>
+                <label class="icon audio-footer-icon" label="tune" />
+                <label label="Mixer" />
+              </box>
+            </button>
+          </box>
+        </box>
+      </popover>
+    </menubutton>
   )
 }
 
@@ -343,7 +459,10 @@ function NotificationBell() {
     <button
       $={setupRightClick}
       class={bellClass}
-      onClicked={toggleDrawer}
+      onClicked={() => {
+        quickMenuState.close()
+        toggleDrawer()
+      }}
       tooltipText="Notifications (Right-click: DND)"
     >
       <box spacing={4}>
@@ -360,9 +479,13 @@ function NotificationBell() {
 
 function Clock() {
   return (
-    <box class="bar-item clock-box">
+    <button
+      class={quickMenuState.open((open) => `bar-btn clock-btn${open ? " open" : ""}`)}
+      onClicked={() => quickMenuState.toggle()}
+      tooltipText="Calendar, Quick Controls & Power (SUPER+X)"
+    >
       <label class="bar-text clock-label" label={clockText} />
-    </box>
+    </button>
   )
 }
 

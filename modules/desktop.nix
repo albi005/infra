@@ -13,29 +13,36 @@ in
   imports = [
     ./agents.nix
     ./hypr-extras.nix
+    ./launchers.nix
   ];
 
   hardware.bluetooth.enable = true; # use with bluetuith
-  programs.dconf.enable = true; # gnome settings backend https://nixos.wiki/wiki/Home_Manager#I_cannot_set_GNOME_or_Gtk_themes_via_home-manager
-  # programs.firefox.enable = true;
-  programs.hyprland.enable = true; # Tiling compositor with the looks
-  programs.hyprland.withUWSM = true; # UWSM is the thing that provides the .desktop that is started by a display manager. UWSM handles session stuff https://wiki.hypr.land/Useful-Utilities/Systemd-start/#uwsm
+  programs.dconf.enable = true; # GNOME settings backend for GTK dark mode / icon theme
+  programs.hyprland.enable = true;
+  programs.hyprland.withUWSM = true;
   services.displayManager.ly.enable = true;
-  # services.desktopManager.plasma6.enable = true; # enable if you need x11. switch using login manager after exiting hyprland
   programs.java.enable = true;
-  # programs.java.package = pkgs.jdk25;
   programs.kdeconnect.enable = true; # phone link
-  programs.seahorse.enable = true; # gnome encryption key and password manager
+  programs.seahorse.enable = true; # GNOME encryption key and password manager
   programs.wireshark.enable = true; # network protocol analyzer
-  security.polkit.enable = true; # gui sudo
-  security.polkit.enablePkexecWrapper = true; # setuid pkexec wrapper (opt-in since 26.11; needed for GUI privilege escalation like gparted)
+  security.polkit.enable = true; # GUI sudo
+  security.polkit.enablePkexecWrapper = true; # setuid pkexec wrapper (opt-in since 26.11; needed for gparted)
   services.gnome.gnome-keyring.enable = true; # security credential store
   services.comin.desktop.enable = true; # desktop notifications on comin deploys
-  services.gvfs.enable = true; # GNOME Virtual file system
+  services.gvfs.enable = true; # GNOME virtual file system
   services.printing.enable = true;
   services.upower.enable = true; # required by ags battery widget
 
-  # fix `nixos-rebuild switch` restarting the desktop session
+  # Explicit portal routing so file pickers, screen sharing, and dark-mode queries always work
+  xdg.portal.config.hyprland = {
+    default = [
+      "hyprland"
+      "gtk"
+    ];
+    "org.freedesktop.impl.portal.Secret" = [ "gnome-keyring" ];
+  };
+
+  # Fix `nixos-rebuild switch` restarting the desktop session
   systemd.user.services."wayland-session-bindpid@" = {
     overrideStrategy = "asDropin";
     restartIfChanged = false;
@@ -50,26 +57,23 @@ in
     libcanberra-gtk3 # used by alacritty to play bell sound
     cliphist # wayland clipboard manager with support for multimedia
     freeze # code screenshots cli
-    # elixir # functional programming language
-    # erlang
     glib # gsettings
     gparted # disk partitioner
-    grimblast # hyprland screenshot program https://github.com/hyprwm/contrib/blob/main/grimblast/grimblast
+    grim # used by satty & imgopt
+    grimblast # hyprland screenshot program
     hicolor-icon-theme
     hyprls
     hyprpaper # wallpaper daemon
     hyprpicker # color picker
     imagemagick # 'convert' command for images
-    libnotify # used by some apps to send notifications
-    lxqt.lxqt-policykit # polkit frontend https://wiki.hyprland.org/Useful-Utilities/Must-have/#authentication-agent https://reddit.com/r/NixOS/comments/171mexa/comment/k3rpftn
+    libnotify # used by apps & scripts to send notifications
     nwg-look # gtk theme config gui
     papirus-icon-theme
-    pavucontrol # pulseaudio volume control, audio settings, headset/output configuration
+    pavucontrol # pipewire/pulseaudio volume control & output selector
     playerctl # media player controller
-    rofi # clipboard
+    rofi # clipboard picker (cliphist-rofi-img.sh)
+    slurp # region selector for satty & imgopt
     wl-clipboard # command-line copy/paste utilities for wayland
-
-    # gnome-tweaks
     dconf-editor
     vscode
   ];
@@ -81,35 +85,26 @@ in
       postPatch = (old.postPatch or "") + ''
         sed -i '1i #include <QFileInfo>' src/icon/filetypeicon.cpp
       '';
-    })) # app launcher, like spotlight on macos
-    appimage-run # `appimage-run Fortnite.AppImage`
+    })) # app launcher (default on SUPER+R)
+    appimage-run
     beeper # all your chats in one app
     bluetuith # bluetooth manager tui
-    #dbeaver-bin # database client
-    desktop-file-utils # needed by something
-    # ffmpeg-full
+    desktop-file-utils
     file-roller # archive manager
-    #gimp # paint
     gnome-disk-utility # disk manager
-    # google-chrome
     headsetcontrol # arctis nova 7 battery check
-    #imhex # hex editor
-    #kitty # terminal emulator
-    #krita # paint but actually
-    # libreoffice
     kdePackages.kruler # screen ruler
-    kdePackages.kolourpaint # ms paint but linux
+    kdePackages.kolourpaint # ms paint
     loupe # image viewer
     nemo-with-extensions # file manager
     obsidian # notes
-    qalculate-qt # 50years/1000000 to minute
+    qalculate-qt # calculator
     remmina # remote desktop client
     (
       if config.networking.hostName != "redstone" then
         sioyek # fancy pdf reader
       else
-        # HACK: fix Qt OpenGL context creation on Wayland
-        # idk why it's only brokie on redstone
+        # HACK: fix Qt OpenGL context creation on Wayland on redstone
         (pkgs.symlinkJoin {
           name = "sioyek-wrapped";
           paths = [ nixos-unstable.sioyek ];
@@ -126,18 +121,12 @@ in
           '';
         })
     )
-    # sqlitebrowser
     nixos-unstable.thunderbird # email client
-    # tinymist # typst language server
     totem # videos
-    # typst # LaTeX but rust
-    # vscode
     wezterm # terminal emulator
-    # wireshark
     wofi-emoji # emoji selector
-    # zed-editor
-    inputs.zen-browser.packages."${stdenv.hostPlatform.system}".default # arc but based on firefox
-    inputs.helium-browser.packages."${stdenv.hostPlatform.system}".default # chromium fork
+    inputs.zen-browser.packages."${stdenv.hostPlatform.system}".default
+    inputs.helium-browser.packages."${stdenv.hostPlatform.system}".default
 
     # Interactive GitOps deploy script: pick flake input(s) with gum, update
     # flake.lock in a clean temp clone, open a PR, optionally pre-build & copy
@@ -278,13 +267,9 @@ in
     '')
   ];
 
-  # services.desktopManager.gnome.enable = true;
-  # services.displayManager.gdm.enable = true;
-
   home-manager.users.albi =
     {
       pkgs,
-      config,
       ...
     }:
     {
@@ -292,9 +277,7 @@ in
         inputs.ags.homeManagerModules.default
       ];
 
-      programs.fuzzel.enable = true;
-
-      # Bar + native Wayland notification daemon (AGS v3 / Astal + GTK4 + Gnim TSX)
+      # Bar + native Wayland notifications + OSD + Quick/Power popovers (AGS v3 / GTK4 / Gnim TSX)
       programs.ags = {
         enable = true;
         systemd.enable = true;
@@ -307,10 +290,43 @@ in
         ];
       };
 
-      # Use GTK4 Cairo 2D renderer for the static bar/toasts (avoids GPU/Vulkan context overhead)
-      systemd.user.services.ags.Service.Environment = [ "GSK_RENDERER=cairo" ];
+      # Wait for graphical-session.target (UWSM exports WAYLAND_DISPLAY there, avoiding boot race)
+      # and use GTK4 Cairo 2D renderer for static shell chrome (avoids Vulkan/GL context overhead).
+      systemd.user.services.ags = {
+        Unit.After = lib.mkForce [ "graphical-session.target" ];
+        Service.Environment = [ "GSK_RENDERER=cairo" ];
+      };
 
-      # Use upstream dark GTK/Qt themes + crisp SVG icons instead of fragile Stylix CSS overrides
+      # Hyprland-native polkit authentication agent (replaces lxqt-policykit-agent)
+      services.hyprpolkitagent.enable = true;
+
+      # Fast Wayland screenshot annotator (SUPER+SHIFT+A)
+      programs.satty = {
+        enable = true;
+        settings = {
+          general = {
+            early-exit = true;
+            initial-tool = "arrow";
+            copy-command = "wl-copy";
+            output-filename = "/home/albi/Pictures/Screenshots/annotated-%Y-%m-%d_%H-%M-%S.png";
+            corner-roundness = 8;
+            save-after-copy = false;
+            actions-on-enter = [ "save-to-clipboard" ];
+          };
+          color-palette = {
+            palette = [
+              "#f38ba8"
+              "#fab387"
+              "#f9e2af"
+              "#a6e3a1"
+              "#89b4fa"
+              "#cba6f7"
+            ];
+          };
+        };
+      };
+
+      # Upstream dark GTK/Qt themes + crisp SVG icons instead of fragile Stylix CSS overrides
       stylix.targets.gtk.enable = false;
       stylix.targets.qt.enable = false;
 
@@ -341,23 +357,8 @@ in
         style.name = "adwaita-dark";
       };
 
-      # can be overridden to set host specific hyprland config, imported in hyprland.conf, empty by default
+      # Host-specific Hyprland config override (imported in hyprland.lua, empty by default)
       home.file.".config/hypr/host.lua".text = lib.mkDefault "";
-
-      # home.file.".config/hypr/hyprpaper.conf".text =
-      #   let
-      #     wallpaperPath = pkgs.fetchurl {
-      #       url = "https://raw.githubusercontent.com/NixOS/nixos-artwork/ea1384e183f556a94df85c7aa1dcd411f5a69646/wallpapers/nix-wallpaper-dracula.png";
-      #       sha256 = "sha256-SykeFJXCzkeaxw06np0QkJCK28e0k30PdY8ZDVcQnh4=";
-      #     };
-      #   in
-      #   ''
-      #     wallpaper {
-      #       monitor =
-      #       path = ${wallpaperPath}
-      #     }
-      #     splash = false
-      #   '';
 
       # https://wiki.hypr.land/Configuring/Start/#autocompletions
       home.file.".config/.luarc.json".text = ''
@@ -369,44 +370,13 @@ in
           }
         }
       '';
-
-      # https://github.com/catppuccin/nix/blob/main/modules/home-manager/gtk.nix
-      # names changed to lowercase: https://github.com/catppuccin/nix/pull/239
-      # https://github.com/catppuccin/gtk/blob/23b52b5/docs/USAGE.md#manual-installation
-      # catppuccin/gtk joever: https://github.com/catppuccin/gtk/issues/262
-      # gtk = {
-      #   enable = false;
-
-      #   # https://nixos.org/manual/nixos/stable/#sec-gnome-icons-and-gtk-themes
-      #   theme = {
-      #     package = pkgs.catppuccin-gtk.override {
-      #       accents = [ "green" ];
-      #       size = "compact";
-      #       variant = "mocha";
-      #     };
-      #     name = "catppuccin-mocha-green-compact";
-      #   };
-      #   iconTheme = {
-      #     package = pkgs.adwaita-icon-theme;
-      #     name = "Adwaita";
-      #   };
-      #   gtk4.theme = null;
-      # };
-
-      # home.pointerCursor = {
-      #   # gtk.enable = true;
-      #   # x11.enable = true;
-      #   package = pkgs.catppuccin-cursors.mochaLight;
-      #   name = "catppuccin-mocha-light-cursors";
-      #   size = 24;
-      # };
     };
 
   # https://nix-community.github.io/stylix/configuration.html
   stylix.enable = true;
   stylix.base16Scheme = "${pkgs.base16-schemes}/share/themes/catppuccin-mocha.yaml";
   stylix.polarity = "dark";
-  # avoid the stylix gtksourceview overlay, which changes gtksourceview4's
+  # Avoid the stylix gtksourceview overlay, which changes gtksourceview4's
   # output hash and cascades into cache misses (inkscape, catppuccin-cursors)
   stylix.targets.gtksourceview.enable = false;
   stylix.targets.gtk.enable = false;
@@ -437,9 +407,6 @@ in
       services.hyprpaper.enable = true;
     }
   ];
-  # qt.enable = false;
-  # qt.style = "adwaita-dark";
-  # qt.platformTheme = "gnome";
 
   fonts = {
     enableDefaultPackages = true;
@@ -454,43 +421,9 @@ in
       roboto-slab
       vista-fonts # calibri
     ];
-    # fontconfig.defaultFonts = {
-    #   sansSerif = [ "Cantarell" ];
-    #   serif = [ "Roboto Slab" ];
-    #   monospace = [ "Cascadia Code" ];
-    # };
   };
 
-  # services.greetd.enable = false;
-  services.displayManager.regreet = {
-    # enable = false;
-    theme = {
-      package = pkgs.catppuccin-gtk.override {
-        accents = [ "green" ];
-        size = "compact";
-        variant = "mocha";
-      };
-      name = "catppuccin-mocha-green-compact";
-    };
-    iconTheme = {
-      package = pkgs.adwaita-icon-theme;
-      name = "Adwaita";
-    };
-    cursorTheme = {
-      package = pkgs.catppuccin-cursors.mochaLight;
-      name = "catppuccin-mocha-light-cursors";
-    };
-    settings = {
-      appearance.greeting_msg = "yo";
-      default_session = {
-        command = "Hyprland";
-        user = "albi";
-      };
-    };
-  };
-
-  # Enable sound with pipewire
-  # https://youtu.be/61wGzIv12Ds?t=181 - "Nixos and Hyprland - Best Match Ever" by Vimjoyer
+  # PipeWire audio
   security.rtkit.enable = true;
   services.pipewire = {
     enable = true;
@@ -499,8 +432,7 @@ in
     pulse.enable = true;
   };
 
-  # Make electron apps use wayland & make Qt6 services (quickshell, etc.) inherit GTK dark + Papirus icons
-  # https://wiki.hyprland.org/Nix/Hyprland-on-NixOS/
+  # Electron on Wayland + Qt6 inheriting GTK dark mode & Papirus icons
   environment.sessionVariables = {
     NIXOS_OZONE_WL = "1";
     QT_QPA_PLATFORMTHEME = "gtk3";
