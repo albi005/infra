@@ -14,6 +14,7 @@ import {
   notificationsAtom,
 } from "../services/astal.ts";
 import { activePanelAtom, closePanel } from "../services/panels.ts";
+import { OverlayPanel } from "../ui/OverlayPanel.tsx";
 import { bindPress } from "../ui/press.ts";
 import { connectSignal, For, onCleanup, registry } from "../ui/runtime.ts";
 
@@ -408,19 +409,9 @@ export function NotificationDrawer({ application }: { application: Gtk.Applicati
   });
 
   return (
-    <window
+    <OverlayPanel
+      panel="notifications"
       name="shell-notifications-drawer"
-      namespace="shell-notifications"
-      class="drawer-window"
-      layer={LayerShell.Layer.OVERLAY}
-      exclusivity="ignore"
-      keyboardMode={LayerShell.KeyboardMode.ON_DEMAND}
-      anchors={["top", "right"]}
-      marginTop={35}
-      marginRight={10}
-      onCloseRequest={closePanel}
-      closeOnEscape={closePanel}
-      visible={(get) => get(activePanelAtom) === "notifications"}
       application={application}
     >
       <box
@@ -489,6 +480,6 @@ export function NotificationDrawer({ application }: { application: Gtk.Applicati
           </box>
         </scrolledwindow>
       </box>
-    </window>
+    </OverlayPanel>
   );
 }

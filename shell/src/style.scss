@@ -128,16 +128,20 @@ window.bar-window {
 }
 
 // Volume
-.bar menubutton.vol-btn > button {
+.bar button.vol-btn {
   padding: 0 8px;
 
   .vol-icon {
     font-size: 17px;
   }
-}
 
-.bar menubutton.vol-btn.muted > button {
-  color: $overlay0;
+  &.open {
+    background-color: $surface0;
+  }
+
+  &.muted {
+    color: $overlay0;
+  }
 }
 
 // Battery (laptops only)
@@ -198,14 +202,12 @@ window.bar-window {
 // ---------------------------------------------------------------------------
 // Audio Popover (anchored to Volume menubutton)
 // ---------------------------------------------------------------------------
-popover.audio-popover > contents {
-  background-color: rgba(24, 24, 37, 0.97);
-  border: 1px solid $surface1;
-  border-radius: 12px;
+.overlay-backdrop {
+  background-color: transparent;
+}
+
+.audio-popover-box {
   padding: 12px;
-  color: $text;
-  font-family: $font-sans;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
 }
 
 .audio-mute-btn {

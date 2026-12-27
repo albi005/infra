@@ -10,11 +10,8 @@ import {
   batteryPercentAtom,
   batteryPresentAtom,
   batteryStateAtom,
-  defaultMicAtom,
   defaultSpeakerAtom,
-  micMutedAtom,
   speakerMutedAtom,
-  speakersAtom,
   speakerVolumeAtom,
   trayItemsAtom,
   volumeIconName,
@@ -25,8 +22,8 @@ import {
   focusWorkspace,
   monitorWorkspacesAtom,
 } from "../services/hyprland.ts";
-import { activePanelAtom, togglePanel } from "../services/panels.ts";
-import { clockAtom, spawnDetached } from "../services/system.ts";
+import { activePanelAtom, audioPanelRightAtom, togglePanel } from "../services/panels.ts";
+import { clockAtom } from "../services/system.ts";
 import { bindPress } from "../ui/press.ts";
 import { connectSignal, For, gobjectAtom, onCleanup, registry, Show } from "../ui/runtime.ts";
 import { bindInstantTooltip } from "../ui/tooltip.ts";
@@ -271,12 +268,7 @@ function Volume() {
     if (speaker) speaker.setVolume(Math.max(0.0, Math.min(1.5, next)));
   };
 
-  const toggleMicMute = () => {
-    const mic = registry.get(defaultMicAtom);
-    if (mic) mic.setMute(!mic.getMute());
-  };
-
-  const setupInteractions = (btn: Gtk.MenuButton) => {
+  const setupInteractions = (btn: Gtk.Button) => {
     const scroll = new Gtk.EventControllerScroll({
       flags: Gtk.EventControllerScrollFlags.VERTICAL,
     });
@@ -291,23 +283,35 @@ function Volume() {
     );
     btn.addController(scroll);
 
-    const toggle = btn.getFirstChild() ?? btn;
-    bindPress(toggle, {
+    bindPress(btn, {
       primary: () => {
-        if (btn.getActive()) btn.popdown();
-        else btn.popup();
+        const root = btn.getRoot();
+        if (root instanceof Gtk.Widget) {
+          const [ok, bx] = btn.translateCoordinates(root, 0, 0);
+          const barW = root.getWidth();
+          const btnW = btn.getWidth();
+          if (ok && barW > 0 && btnW > 0) {
+            const centerRight = barW - (bx + btnW / 2);
+            const marginRight = Math.max(10, Math.round(centerRight - 140));
+            registry.set(audioPanelRightAtom, marginRight);
+          }
+        }
+        togglePanel("audio");
       },
       secondary: toggleMute,
     });
   };
 
   return (
-    <menubutton
+    <button
       ref={setupInteractions}
       visible={(get) => get(defaultSpeakerAtom) !== null}
-      class={(get) =>
-        `bar-menu-btn vol-btn${get(speakerMutedAtom) ? " muted" : ""}`
-      }
+      class={(get) => {
+        const cls = ["bar-btn", "vol-btn"];
+        if (get(activePanelAtom) === "audio") cls.push("open");
+        if (get(speakerMutedAtom)) cls.push("muted");
+        return cls.join(" ");
+      }}
       instantTooltip="Click: audio controls • Right-click: mute • Scroll: volume"
     >
       <box spacing={5}>
@@ -325,114 +329,7 @@ function Volume() {
           label={(get) => `${Math.round(get(speakerVolumeAtom) * 100)}%`}
         />
       </box>
-
-      <popover class="audio-popover" hasArrow={false}>
-        <box
-          class="audio-popover-box"
-          orientation={Gtk.Orientation.VERTICAL}
-          spacing={10}
-          widthRequest={280}
-        >
-          <box spacing={8} valign={Gtk.Align.CENTER}>
-            <button
-              class={(get) =>
-                `audio-mute-btn${get(speakerMutedAtom) ? " muted" : ""}`
-              }
-              onPress={toggleMute}
-              tooltipText="Toggle mute"
-            >
-              <label
-                class="icon audio-pop-icon"
-                label={(get) =>
-                  volumeIconName(
-                    get(speakerMutedAtom),
-                    Math.round(get(speakerVolumeAtom) * 100),
-                  )
-                }
-              />
-            </button>
-            <scale
-              class="audio-slider"
-              hexpand
-              min={0}
-              max={1.5}
-              value={speakerVolumeAtom}
-              onChangeValue={setVolume}
-            />
-            <label
-              class="audio-pct"
-              label={(get) => `${Math.round(get(speakerVolumeAtom) * 100)}%`}
-              widthChars={4}
-              xalign={1}
-            />
-          </box>
-
-          <box
-            orientation={Gtk.Orientation.VERTICAL}
-            spacing={4}
-            visible={(get) => get(speakersAtom).length > 1}
-          >
-            <label
-              class="audio-section-title"
-              label="Output"
-              halign={Gtk.Align.START}
-            />
-            <For each={speakersAtom} key={(sink) => sink.getId()}>
-              {(sink) => {
-                const isDef = gobjectAtom(sink, "is-default", (s) => s.getIsDefault());
-                const desc = gobjectAtom(sink, "description", (s) => s.getDescription());
-                return (
-                  <button
-                    class={(get) => `audio-sink-btn${get(isDef) ? " active" : ""}`}
-                    onPress={() => sink.setIsDefault(true)}
-                  >
-                    <box spacing={6}>
-                      <label
-                        class="icon audio-sink-check"
-                        label={(get) => (get(isDef) ? "check" : "speaker")}
-                      />
-                      <label
-                        label={(get) => get(desc) || sink.getName() || "Speaker"}
-                        halign={Gtk.Align.START}
-                        ellipsize={Pango.EllipsizeMode.END}
-                        hexpand
-                      />
-                    </box>
-                  </button>
-                );
-              }}
-            </For>
-          </box>
-
-          <box spacing={6} homogeneous>
-            <button
-              visible={(get) => get(defaultMicAtom) !== null}
-              class={(get) => `audio-footer-btn${get(micMutedAtom) ? " muted" : ""}`}
-              onPress={toggleMicMute}
-            >
-              <box spacing={5} halign={Gtk.Align.CENTER}>
-                <label
-                  class="icon audio-footer-icon"
-                  label={(get) => (get(micMutedAtom) ? "mic_off" : "mic")}
-                />
-                <label
-                  label={(get) => (get(micMutedAtom) ? "Mic Muted" : "Mic Live")}
-                />
-              </box>
-            </button>
-            <button
-              class="audio-footer-btn"
-              onPress={() => spawnDetached(["pavucontrol"])}
-            >
-              <box spacing={5} halign={Gtk.Align.CENTER}>
-                <label class="icon audio-footer-icon" label="tune" />
-                <label label="Mixer" />
-              </box>
-            </button>
-          </box>
-        </box>
-      </popover>
-    </menubutton>
+    </button>
   );
 }
 

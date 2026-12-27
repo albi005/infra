@@ -1,8 +1,7 @@
 import * as Gtk from "@gtkx/gi/gtk";
-import * as LayerShell from "@gtkx/gi/gtk4layershell";
 import { Atom } from "effect/reactivity";
 import { dndAtom } from "../services/astal.ts";
-import { activePanelAtom, closePanel, togglePanel } from "../services/panels.ts";
+import { closePanel, togglePanel } from "../services/panels.ts";
 import {
   cycleNightlight,
   nightlightStatusAtom,
@@ -10,6 +9,7 @@ import {
   spawnDetached,
   toggleNightlight,
 } from "../services/system.ts";
+import { OverlayPanel } from "../ui/OverlayPanel.tsx";
 import { registry } from "../ui/runtime.ts";
 import { toggleDnd } from "./Notifications.tsx";
 
@@ -59,20 +59,11 @@ export function QuickMenu({ application }: { application: Gtk.Application }) {
   };
 
   return (
-    <window
+    <OverlayPanel
+      panel="quick"
       name="shell-quick-menu"
-      namespace="shell-notifications"
-      class="drawer-window"
-      layer={LayerShell.Layer.OVERLAY}
-      exclusivity="ignore"
-      keyboardMode={LayerShell.KeyboardMode.ON_DEMAND}
-      anchors={["top", "right"]}
-      marginTop={35}
-      marginRight={10}
-      onCloseRequest={closeQuickMenu}
-      closeOnEscape={closeQuickMenu}
-      visible={(get) => get(activePanelAtom) === "quick"}
       application={application}
+      onClose={clearConfirm}
     >
       <box
         class="drawer-card quick-card"
@@ -176,6 +167,6 @@ export function QuickMenu({ application }: { application: Gtk.Application }) {
           </button>
         </box>
       </box>
-    </window>
+    </OverlayPanel>
   );
 }

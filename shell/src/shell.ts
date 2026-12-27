@@ -7,6 +7,7 @@ import { startHyprlandListener, stopHyprlandListener } from "./services/hyprland
 import { type IpcServer, startIpcServer } from "./services/ipc.ts";
 import { togglePanel } from "./services/panels.ts";
 import { connectSignal, createRoot, registry } from "./ui/runtime.ts";
+import { AudioMenu } from "./widget/AudioMenu.tsx";
 import Bar from "./widget/Bar.tsx";
 import {
   NotificationDrawer,
@@ -125,6 +126,7 @@ onSignal(gtkApp, "activate", () => {
     NotificationPopups({ application: gtkApp });
     NotificationDrawer({ application: gtkApp });
     QuickMenu({ application: gtkApp });
+    AudioMenu({ application: gtkApp });
     OSD({ application: gtkApp });
 
     const barDisposers = new Map<Gdk.Monitor, () => void>();
