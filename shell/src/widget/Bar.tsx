@@ -21,6 +21,7 @@ import {
 } from "../services/astal.ts";
 import {
   activeByMonitorAtom,
+  focusedMonitorAtom,
   focusWorkspace,
   monitorWorkspacesAtom,
 } from "../services/hyprland.ts";
@@ -162,9 +163,12 @@ function Workspaces({ monitorName }: { monitorName: string }) {
       <For each={monitorWorkspaces} key={(ws) => ws.name}>
         {(ws) => (
           <button
-            class={(get) =>
-              `bar-btn ws-btn${get(activeByMonitorAtom)[monitorName] === ws.name ? " focused" : ""}`
-            }
+            class={(get) => {
+              const isActive = get(activeByMonitorAtom)[monitorName] === ws.name;
+              if (!isActive) return "bar-btn ws-btn";
+              const isFocusedMon = get(focusedMonitorAtom) === monitorName;
+              return `bar-btn ws-btn ${isFocusedMon ? "focused" : "active-unfocused"}`;
+            }}
             onPress={() => focusWorkspace(ws)}
           >
             <label class="ws-label" label={ws.name} />

@@ -121,6 +121,7 @@ export const workspacesAtom = Atom.make<readonly HyprWorkspace[]>([]).pipe(Atom.
 export const activeByMonitorAtom = Atom.make<Readonly<Record<string, string>>>({}).pipe(
   Atom.keepAlive,
 );
+export const focusedMonitorAtom = Atom.make<string>("").pipe(Atom.keepAlive);
 
 export const monitorWorkspacesAtom = Atom.family((monitorName: string) =>
   Atom.readable((get) => get(workspacesAtom).filter((w) => w.monitor === monitorName)),
@@ -149,12 +150,17 @@ const refreshState = Effect.fn("Hyprland.refreshState")(function* () {
     });
     const decoded = yield* decodeMonitors(parsed);
     const active: Record<string, string> = {};
+    let focusedMon = "";
     for (const mon of decoded) {
       if (mon.name && mon.activeWorkspace?.name) {
         active[mon.name] = mon.activeWorkspace.name;
       }
+      if (mon.focused && mon.name) {
+        focusedMon = mon.name;
+      }
     }
     registry.set(activeByMonitorAtom, active);
+    registry.set(focusedMonitorAtom, focusedMon);
   }
 });
 

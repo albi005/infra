@@ -348,9 +348,48 @@ hl.bind('SUPER + SHIFT + M', hl.dsp.window.move{ workspace = 'name:M' })
 hl.bind('SUPER + SHIFT + O', hl.dsp.window.move{ workspace = 'name:O' })
 hl.bind('SUPER + SHIFT + B', hl.dsp.window.move{ workspace = 'name:B' })
 
--- Scroll through existing workspaces with mainMod + scroll
-hl.bind('SUPER + mouse_down', hl.dsp.focus{ workspace = 'e+1' })
-hl.bind('SUPER + mouse_up', hl.dsp.focus{ workspace = 'e-1' })
+-- Cycle workspaces in visual bar order across monitors (left-to-right by x/y,
+-- numeric ascending then alphabetical within each monitor), wrapping around.
+local function cycle_workspace(delta)
+    local cur = hl.get_active_workspace()
+    local list = {}
+    for _, ws in ipairs(hl.get_workspaces()) do
+        if not ws.special and ws.name and ws.name ~= '' and ws.monitor then
+            list[#list + 1] = ws
+        end
+    end
+    if #list < 2 then return end
+
+    table.sort(list, function(a, b)
+        local ma, mb = a.monitor, b.monitor
+        if ma.x ~= mb.x then return ma.x < mb.x end
+        if ma.y ~= mb.y then return ma.y < mb.y end
+        if ma.name ~= mb.name then return ma.name < mb.name end
+        local a_num = a.name:match('^%d+$') ~= nil
+        local b_num = b.name:match('^%d+$') ~= nil
+        if a_num and b_num then return tonumber(a.name) < tonumber(b.name) end
+        if a_num ~= b_num then return a_num end
+        return a.name < b.name
+    end)
+
+    local idx = 1
+    if cur then
+        for i, ws in ipairs(list) do
+            if ws.name == cur.name then
+                idx = i
+                break
+            end
+        end
+    end
+
+    local target = list[((idx - 1 + delta) % #list) + 1]
+    local ref = target.name:match('^%-?%d+$') and (target.id or tonumber(target.name)) or ('name:' .. target.name)
+    hl.dispatch(hl.dsp.focus{ workspace = ref })
+end
+
+-- Scroll through existing workspaces with mainMod + scroll (up = right/next, wraps across monitors)
+hl.bind('SUPER + mouse_up', function() cycle_workspace(1) end)
+hl.bind('SUPER + mouse_down', function() cycle_workspace(-1) end)
 
 -- Move/resize windows with mainMod + LMB/RMB and dragging
 hl.bind('SUPER + mouse:272', hl.dsp.window.drag())
