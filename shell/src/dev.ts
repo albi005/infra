@@ -160,6 +160,14 @@ async function cleanup() {
 process.on("SIGINT", () => void cleanup());
 process.on("SIGTERM", () => void cleanup());
 
+async function stopSystemdService() {
+  const proc = Bun.spawn(["systemctl", "--user", "stop", "desktop-shell.service"], {
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+  await proc.exited;
+}
+
 const activeCheck = Bun.spawnSync(["systemctl", "--user", "is-active", "desktop-shell.service"], {
   stdout: "pipe",
   stderr: "pipe",
@@ -167,8 +175,10 @@ const activeCheck = Bun.spawnSync(["systemctl", "--user", "is-active", "desktop-
 wasSystemdActive = activeCheck.exitCode === 0;
 if (wasSystemdActive) {
   log("Pausing Nix-managed desktop-shell.service...");
-  Bun.spawnSync(["systemctl", "--user", "stop", "desktop-shell.service"]);
+  await stopSystemdService();
 }
+
+if (shuttingDown) process.exit(0);
 
 await fullReload();
 

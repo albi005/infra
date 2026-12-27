@@ -1,4 +1,4 @@
-import { Effect, Schedule, Schema } from "effect";
+import { Effect, Fiber, Schedule, Schema } from "effect";
 import { Atom } from "effect/reactivity";
 import { registry } from "../ui/runtime.ts";
 import { runEffect } from "./system.ts";
@@ -223,12 +223,23 @@ const listenOnce = Effect.fn("Hyprland.listenOnce")(function* () {
   });
 });
 
-let listenerStarted = false;
+let listenerFiber: Fiber.Fiber<void, HyprlandIpcError> | null = null;
 
 export function startHyprlandListener(): void {
-  if (listenerStarted || !socket2) return;
-  listenerStarted = true;
-  runEffect(listenOnce().pipe(Effect.retry(Schedule.spaced("1 second"))));
+  if (listenerFiber || !socket2) return;
+  listenerFiber = Effect.runFork(
+    listenOnce().pipe(
+      Effect.retry(Schedule.spaced("1 second")),
+      Effect.catch(() => Effect.void),
+    ),
+  );
+}
+
+export function stopHyprlandListener(): void {
+  if (!listenerFiber) return;
+  const fiber = listenerFiber;
+  listenerFiber = null;
+  Effect.runFork(Fiber.interrupt(fiber));
 }
 
 /**

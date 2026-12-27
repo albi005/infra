@@ -4,7 +4,7 @@ import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { onSignal, quit } from "@gtkx/runtime";
 import { Effect } from "effect";
-import { startHyprlandListener } from "./services/hyprland.ts";
+import { startHyprlandListener, stopHyprlandListener } from "./services/hyprland.ts";
 import { type IpcServer, startIpcServer } from "./services/ipc.ts";
 import { connectSignal, createRoot, registry } from "./ui/runtime.ts";
 import Bar from "./widget/Bar.tsx";
@@ -60,6 +60,10 @@ const gtkApp = new Gtk.Application({
 
 let ipc: IpcServer | null = null;
 let disposeRoot: (() => void) | null = null;
+const stopIpc = () => {
+  ipc?.stop();
+  ipc = null;
+};
 
 onSignal(gtkApp, "activate", () => {
   gtkApp.hold();
@@ -169,15 +173,18 @@ onSignal(gtkApp, "activate", () => {
       barDisposers.clear();
       disposeRoot?.();
       disposeRoot = null;
-      ipc?.stop();
-      ipc = null;
+      stopHyprlandListener();
+      stopIpc();
       registry.dispose();
     });
   });
 });
 
+let stopping = false;
 const shutdown = () => {
-  gtkApp.release();
+  if (stopping) return;
+  stopping = true;
+  setTimeout(() => process.exit(0), 500).unref();
   gtkApp.quit();
 };
 
@@ -185,4 +192,7 @@ process.on("SIGINT", shutdown);
 process.on("SIGTERM", shutdown);
 
 await gtkApp.runAsync(null);
+stopHyprlandListener();
+stopIpc();
 quit();
+process.exit(0);

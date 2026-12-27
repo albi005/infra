@@ -30,6 +30,7 @@ in
         ExecStart = "${shellPkgs.desktopShell}/bin/desktop-shell";
         Restart = "on-failure";
         RestartSec = 1;
+        TimeoutStopSec = 3;
       };
 
       Install = {
