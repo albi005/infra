@@ -269,7 +269,6 @@ in
 
   home-manager.users.albi =
     {
-      config,
       pkgs,
       ...
     }:
@@ -290,11 +289,6 @@ in
           wireplumber
         ];
       };
-
-      # Keep AGS + Gnim packages linked into ~/.config/ags/node_modules so TypeScript LSP works out of the box
-      home.file.".config/ags/node_modules/ags".source = config.programs.ags.finalPackage.jsPackage;
-      home.file.".config/ags/node_modules/gnim".source =
-        "${config.programs.ags.finalPackage.jsPackage}/node_modules/gnim";
 
       # Wait for graphical-session.target (UWSM exports WAYLAND_DISPLAY there, avoiding boot race)
       # and use GTK4 Cairo 2D renderer for static shell chrome (avoids Vulkan/GL context overhead).

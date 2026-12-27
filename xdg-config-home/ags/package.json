@@ -2,7 +2,10 @@
   "name": "albi-ags",
   "private": true,
   "dependencies": {
-    "ags": "*",
-    "gnim": "*"
+    "ags": "github:aylur/ags#bbee2f18939f1ec7ff720e717cf305e73635628f",
+    "gnim": "^1.9.1"
+  },
+  "scripts": {
+    "postinstall": "ags types -d ."
   }
 }
