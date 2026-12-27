@@ -1,142 +1,148 @@
-import Astal from "gi://Astal?version=4.0"
-import Gtk from "gi://Gtk?version=4.0"
-import GLib from "gi://GLib"
-import AstalWp from "gi://AstalWp"
-import { createState } from "gnim"
-import shellApp from "../lib/app"
-import { execAsync } from "../lib/utils"
+import * as Gtk from "@gtkx/gi/gtk";
+import * as LayerShell from "@gtkx/gi/gtk4layershell";
+import { Effect } from "effect";
+import { Atom } from "effect/reactivity";
+import {
+  defaultMicAtom,
+  speakerMutedAtom,
+  speakerVolumeAtom,
+} from "../services/astal.ts";
+import { readBrightnessPercent } from "../services/system.ts";
+import { onCleanup, registry } from "../ui/runtime.ts";
 
 interface OsdState {
-  icon: string
-  label: string
-  percent: number | null
-  muted: boolean
+  readonly icon: string;
+  readonly label: string;
+  readonly percent: number | null;
+  readonly muted: boolean;
 }
 
-const [visible, setVisible] = createState(false)
-const [osd, setOsd] = createState<OsdState>({
+const visibleAtom = Atom.make(false).pipe(Atom.keepAlive);
+const osdAtom = Atom.make<OsdState>({
   icon: "volume_up",
   label: "",
   percent: 0,
   muted: false,
-})
+}).pipe(Atom.keepAlive);
 
-let hideTimer: number | null = null
+let hideTimer: ReturnType<typeof setTimeout> | null = null;
 
-export function showOsd(next: OsdState, durationMs = 1600) {
-  setOsd(next)
-  setVisible(true)
+export function showOsd(next: OsdState, durationMs = 1600): void {
+  registry.set(osdAtom, next);
+  registry.set(visibleAtom, true);
   if (hideTimer !== null) {
-    GLib.source_remove(hideTimer)
-    hideTimer = null
+    clearTimeout(hideTimer);
+    hideTimer = null;
   }
-  hideTimer = GLib.timeout_add(GLib.PRIORITY_DEFAULT, durationMs, () => {
-    hideTimer = null
-    setVisible(false)
-    return GLib.SOURCE_REMOVE
-  })
+  hideTimer = setTimeout(() => {
+    hideTimer = null;
+    registry.set(visibleAtom, false);
+  }, durationMs);
 }
 
 function speakerIcon(muted: boolean, pct: number): string {
-  if (muted) return "volume_off"
-  if (pct <= 0) return "volume_mute"
-  if (pct < 50) return "volume_down"
-  return "volume_up"
+  if (muted) return "volume_off";
+  if (pct <= 0) return "volume_mute";
+  if (pct < 50) return "volume_down";
+  return "volume_up";
 }
 
-export async function showBrightnessOsd() {
-  try {
-    const out = await execAsync(["brightnessctl", "-m"])
-    const parts = out.trim().split(",")
-    const pctStr = (parts[3] ?? "").replace("%", "")
-    const pct = Math.max(0, Math.min(100, Number.parseInt(pctStr, 10) || 0))
-    const icon =
-      pct <= 20 ? "brightness_low" : pct <= 65 ? "brightness_medium" : "brightness_high"
-    showOsd({
-      icon,
-      label: `${pct}%`,
-      percent: pct,
-      muted: false,
-    })
-  } catch {
-    // Desktops without a backlight device ignore brightness OSD
-  }
-}
+export const showBrightnessOsd = Effect.fn("OSD.showBrightness")(function* () {
+  const pct = yield* readBrightnessPercent().pipe(
+    Effect.catch(() => Effect.succeed<number | null>(null)),
+  );
+  if (pct === null) return;
+  const icon =
+    pct <= 20 ? "brightness_low" : pct <= 65 ? "brightness_medium" : "brightness_high";
+  showOsd({
+    icon,
+    label: `${pct}%`,
+    percent: pct,
+    muted: false,
+  });
+});
 
-export function showMicOsd() {
-  const mic = AstalWp.get_default()?.audio?.defaultMicrophone
-  if (!mic) return
-  const muted = mic.mute
+export function showMicOsd(): void {
+  const mic = registry.get(defaultMicAtom);
+  if (!mic) return;
+  const muted = mic.getMute();
   showOsd({
     icon: muted ? "mic_off" : "mic",
     label: muted ? "Muted" : "Live",
     percent: null,
     muted,
-  })
+  });
 }
 
-let audioHooked = false
+const audioOsdKeyAtom = Atom.readable((get) => ({
+  pct: Math.round(get(speakerVolumeAtom) * 100),
+  muted: get(speakerMutedAtom),
+}));
 
-function hookAudioOsd() {
-  if (audioHooked) return
-  audioHooked = true
+export function OSD({ application }: { application: Gtk.Application }) {
+  let armed = false;
+  const armTimer = setTimeout(() => {
+    armed = true;
+  }, 1200);
+  onCleanup(() => clearTimeout(armTimer));
 
-  const wp = AstalWp.get_default()
-  const speaker = wp?.audio?.defaultSpeaker
-  if (!speaker) return
+  let lastPct: number | null = null;
+  let lastMuted: boolean | null = null;
 
-  let armed = false
-  GLib.timeout_add(GLib.PRIORITY_DEFAULT, 1200, () => {
-    armed = true
-    return GLib.SOURCE_REMOVE
-  })
-
-  const notifyVolume = () => {
-    if (!armed) return
-    const pct = Math.round(speaker.volume * 100)
-    const muted = speaker.mute
-    showOsd({
-      icon: speakerIcon(muted, pct),
-      label: muted ? "Muted" : `${pct}%`,
-      percent: Math.min(100, Math.max(0, pct)),
-      muted,
-    })
-  }
-
-  speaker.connect("notify::volume", notifyVolume)
-  speaker.connect("notify::mute", notifyVolume)
-}
-
-export function OSD() {
-  hookAudioOsd()
-  const { BOTTOM } = Astal.WindowAnchor
+  const unsub = registry.subscribe(
+    audioOsdKeyAtom,
+    ({ pct, muted }) => {
+      if (pct === lastPct && muted === lastMuted) return;
+      lastPct = pct;
+      lastMuted = muted;
+      if (!armed) return;
+      showOsd({
+        icon: speakerIcon(muted, pct),
+        label: muted ? "Muted" : `${pct}%`,
+        percent: Math.min(100, Math.max(0, pct)),
+        muted,
+      });
+    },
+    { immediate: true },
+  );
+  onCleanup(unsub);
 
   return (
     <window
       name="shell-osd"
       namespace="shell-osd"
       class="osd-window"
-      layer={Astal.Layer.OVERLAY}
-      exclusivity={Astal.Exclusivity.IGNORE}
-      keymode={Astal.Keymode.NONE}
-      anchor={BOTTOM}
+      layer={LayerShell.Layer.OVERLAY}
+      exclusivity="ignore"
+      keyboardMode={LayerShell.KeyboardMode.NONE}
+      anchors={["bottom"]}
       marginBottom={64}
-      visible={visible}
-      application={shellApp.gtkApp}
+      hideOnClose
+      visible={visibleAtom}
+      application={application}
     >
-      <box class={osd((s) => `osd-pill${s.muted ? " muted" : ""}`)} spacing={12} valign={Gtk.Align.CENTER}>
-        <label class="icon osd-icon" label={osd((s) => s.icon)} />
+      <box
+        class={(get) => `osd-pill${get(osdAtom).muted ? " muted" : ""}`}
+        spacing={12}
+        valign={Gtk.Align.CENTER}
+      >
+        <label class="icon osd-icon" label={(get) => get(osdAtom).icon} />
         <levelbar
           class="osd-bar"
-          visible={osd((s) => s.percent !== null)}
+          visible={(get) => get(osdAtom).percent !== null}
           minValue={0}
           maxValue={100}
-          value={osd((s) => s.percent ?? 0)}
+          value={(get) => get(osdAtom).percent ?? 0}
           valign={Gtk.Align.CENTER}
           widthRequest={140}
         />
-        <label class="osd-label" label={osd((s) => s.label)} widthChars={5} xalign={1} />
+        <label
+          class="osd-label"
+          label={(get) => get(osdAtom).label}
+          widthChars={5}
+          xalign={1}
+        />
       </box>
     </window>
-  )
+  );
 }

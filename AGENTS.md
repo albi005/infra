@@ -1,1 +1,2 @@
-Use classic commit messages, see `git log origin/main`
+- Use classic commit messages, see `git log origin/main`
+- `shell/` uses Effect v4 + Bun (CLI at `src/cli.ts`, desktop shell at `src/shell.ts`). Before working on it, read `shell/node_modules/effect/AGENTS.md` (run `bun install` in `shell/` first if missing).

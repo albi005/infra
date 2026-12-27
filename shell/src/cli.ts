@@ -5,8 +5,8 @@
 import { BunRuntime, BunServices } from "@effect/platform-bun";
 import { Effect } from "effect";
 import { Command } from "effect/cli";
-import { initCommand } from "./commands/init.ts";
-import { updateCommand } from "./commands/update.ts";
+import { initCommand } from "./cli/commands/init.ts";
+import { updateCommand } from "./cli/commands/update.ts";
 
 const rootCommand = Command.make("dev").pipe(
   Command.withDescription("Personal NixOS & dotfiles tooling"),

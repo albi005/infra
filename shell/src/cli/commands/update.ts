@@ -51,7 +51,7 @@ export const updateCommand = Command.make("update", {
   Command.withDescription("Update NixOS flake inputs, commit, push, fetch, and watch comin"),
   Command.withHandler(({ inputs, skipPush, skipWatch, dryRun }) =>
     Effect.promise(async () => {
-      const repoDirectory = process.env.INFRA_DIR || resolve(import.meta.dir, "../..");
+      const repoDirectory = process.env.INFRA_DIR || resolve(import.meta.dir, "../../../..");
       const flakeLockFile = `${repoDirectory}/flake.lock`;
 
       if (!(await Bun.file(flakeLockFile).exists())) {

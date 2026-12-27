@@ -1,51 +1,39 @@
-import Astal from "gi://Astal?version=4.0"
-import Gdk from "gi://Gdk?version=4.0"
-import Gtk from "gi://Gtk?version=4.0"
-import GLib from "gi://GLib"
-import Pango from "gi://Pango"
-import AstalBattery from "gi://AstalBattery"
-import AstalMpris from "gi://AstalMpris"
-import AstalTray from "gi://AstalTray"
-import AstalWp from "gi://AstalWp"
-import { createBinding, createComputed, For, onCleanup, With } from "gnim"
-import shellApp from "../lib/app"
-import { getHyprland } from "../lib/hyprland"
-import { bindPress, createPoll, execAsync, onPress } from "../lib/utils"
-import { notificationState } from "./Notifications"
-import { quickMenuState } from "./QuickMenu"
-
-const HU_DAYS = ["v.", "h.", "k.", "sze.", "cs.", "p.", "szo."]
-
-function formatHungarianClock(): string {
-  const dt = GLib.DateTime.new_now_local()
-  const datePart = dt.format("%Y. %m. %d.") ?? ""
-  const dayAbbr = HU_DAYS[dt.get_day_of_week() % 7]
-  const timePart = dt.format("%H:%M %Z") ?? ""
-  return `${datePart}, ${dayAbbr}, ${timePart}`
-}
-
-const clockText = createPoll(formatHungarianClock(), 1000, formatHungarianClock)
-
-const mpris = AstalMpris.get_default()
-const mprisPlayers = createBinding(mpris, "players")
-const activePlayer = mprisPlayers((list) => {
-  if (!list || list.length === 0) return null
-  return (
-    list.find((p) => p.playbackStatus === AstalMpris.PlaybackStatus.PLAYING) ??
-    list[0]
-  )
-})
-
-const wp = AstalWp.get_default()
-const battery = AstalBattery.get_default()
-const tray = AstalTray.get_default()
-const hyprland = getHyprland()
+import * as AstalBattery from "@gtkx/gi/astalbattery";
+import * as AstalMpris from "@gtkx/gi/astalmpris";
+import type * as AstalTray from "@gtkx/gi/astaltray";
+import type * as Gdk from "@gtkx/gi/gdk";
+import * as Gtk from "@gtkx/gi/gtk";
+import * as LayerShell from "@gtkx/gi/gtk4layershell";
+import * as Pango from "@gtkx/gi/pango";
+import {
+  activePlayerAtom,
+  batteryPercentAtom,
+  batteryPresentAtom,
+  batteryStateAtom,
+  defaultMicAtom,
+  defaultSpeakerAtom,
+  micMutedAtom,
+  speakerMutedAtom,
+  speakersAtom,
+  speakerVolumeAtom,
+  trayItemsAtom,
+} from "../services/astal.ts";
+import {
+  activeByMonitorAtom,
+  focusWorkspace,
+  monitorWorkspacesAtom,
+} from "../services/hyprland.ts";
+import { clockAtom, runEffect, spawnDetached } from "../services/system.ts";
+import { bindPress } from "../ui/press.ts";
+import { connectSignal, For, gobjectAtom, onCleanup, registry, Show } from "../ui/runtime.ts";
+import { notificationState } from "./Notifications.tsx";
+import { quickMenuState } from "./QuickMenu.tsx";
 
 function volumeIconName(muted: boolean, percent: number): string {
-  if (muted) return "volume_off"
-  if (percent <= 0) return "volume_mute"
-  if (percent < 50) return "volume_down"
-  return "volume_up"
+  if (muted) return "volume_off";
+  if (percent <= 0) return "volume_mute";
+  if (percent < 50) return "volume_down";
+  return "volume_up";
 }
 
 function batteryIconName(state: AstalBattery.State, percent: number): string {
@@ -53,55 +41,55 @@ function batteryIconName(state: AstalBattery.State, percent: number): string {
     state === AstalBattery.State.CHARGING ||
     state === AstalBattery.State.FULLY_CHARGED
   ) {
-    return "battery_charging_full"
+    return "battery_charging_full";
   }
-  if (percent <= 10) return "battery_0_bar"
-  if (percent <= 25) return "battery_1_bar"
-  if (percent <= 40) return "battery_2_bar"
-  if (percent <= 55) return "battery_3_bar"
-  if (percent <= 70) return "battery_4_bar"
-  if (percent <= 85) return "battery_5_bar"
-  if (percent <= 95) return "battery_6_bar"
-  return "battery_full"
+  if (percent <= 10) return "battery_0_bar";
+  if (percent <= 25) return "battery_1_bar";
+  if (percent <= 40) return "battery_2_bar";
+  if (percent <= 55) return "battery_3_bar";
+  if (percent <= 70) return "battery_4_bar";
+  if (percent <= 85) return "battery_5_bar";
+  if (percent <= 95) return "battery_6_bar";
+  return "battery_full";
 }
 
 function MediaLeft({
   monitorIndex,
   isMultiMonitor,
 }: {
-  monitorIndex: number
-  isMultiMonitor: boolean
+  monitorIndex: number;
+  isMultiMonitor: boolean;
 }) {
+  const showControls = monitorIndex === 0;
+  const showLabel = !isMultiMonitor || monitorIndex > 0;
+
   return (
     <box class="media-section" spacing={0}>
-      <With value={activePlayer}>
+      <Show when={activePlayerAtom}>
         {(player) => {
-          if (!player) return <box visible={false} />
-
-          const canPrev = createBinding(player, "canGoPrevious")
-          const canControl = createBinding(player, "canControl")
-          const canNext = createBinding(player, "canGoNext")
-          const status = createBinding(player, "playbackStatus")
-          const artist = createBinding(player, "artist")
-          const title = createBinding(player, "title")
-
-          const showControls = monitorIndex === 0
-          const showLabel = !isMultiMonitor || monitorIndex > 0
+          const canPrev = gobjectAtom(player, "can-go-previous", (p) => p.getCanGoPrevious());
+          const canControl = gobjectAtom(player, "can-control", (p) => p.getCanControl());
+          const canNext = gobjectAtom(player, "can-go-next", (p) => p.getCanGoNext());
+          const status = gobjectAtom(player, "playback-status", (p) => p.getPlaybackStatus());
+          const artist = gobjectAtom(player, "artist", (p) => p.getArtist());
+          const title = gobjectAtom(player, "title", (p) => p.getTitle());
 
           const setupLabel = (btn: Gtk.Button) => {
             const scroll = new Gtk.EventControllerScroll({
               flags: Gtk.EventControllerScrollFlags.VERTICAL,
-            })
-            scroll.connect("scroll", (_ctrl, _dx, dy) => {
-              if (dy < 0 && player.canGoNext) player.next()
-              else if (dy > 0 && player.canGoPrevious) player.previous()
-              return true
-            })
-            btn.add_controller(scroll)
+            });
+            onCleanup(
+              connectSignal(scroll, "scroll", (_dx: number, dy: number) => {
+                if (dy < 0 && player.getCanGoNext()) player.next();
+                else if (dy > 0 && player.getCanGoPrevious()) player.previous();
+                return true;
+              }),
+            );
+            btn.addController(scroll);
             bindPress(btn, () => {
-              if (player.canControl) player.play_pause()
-            })
-          }
+              if (player.getCanControl()) player.playPause();
+            });
+          };
 
           return (
             <box spacing={0}>
@@ -110,26 +98,28 @@ function MediaLeft({
                   <button
                     class="bar-btn media-btn"
                     visible={canPrev}
-                    $={onPress(() => player.previous())}
+                    onPress={() => player.previous()}
                   >
                     <label class="icon media-icon" label="skip_previous" />
                   </button>
                   <button
                     class="bar-btn media-btn"
                     visible={canControl}
-                    $={onPress(() => player.play_pause())}
+                    onPress={() => player.playPause()}
                   >
                     <label
                       class="icon media-icon"
-                      label={status((s) =>
-                        s === AstalMpris.PlaybackStatus.PLAYING ? "pause" : "play_arrow",
-                      )}
+                      label={(get) =>
+                        get(status) === AstalMpris.PlaybackStatus.PLAYING
+                          ? "pause"
+                          : "play_arrow"
+                      }
                     />
                   </button>
                   <button
                     class="bar-btn media-btn"
                     visible={canNext}
-                    $={onPress(() => player.next())}
+                    onPress={() => player.next()}
                   >
                     <label class="icon media-icon" label="skip_next" />
                   </button>
@@ -138,22 +128,22 @@ function MediaLeft({
 
               {showLabel && (
                 <button
-                  $={setupLabel}
+                  ref={setupLabel}
                   class="bar-btn media-label-btn"
-                  visible={createComputed([artist, title], (a, t) => Boolean(a || t))}
+                  visible={(get) => Boolean(get(artist) || get(title))}
                 >
                   <box spacing={8}>
                     <label
                       class="media-artist"
-                      visible={artist((a) => Boolean(a))}
-                      label={artist((a) => a || "")}
+                      visible={(get) => Boolean(get(artist))}
+                      label={(get) => get(artist) || ""}
                       ellipsize={Pango.EllipsizeMode.END}
                       maxWidthChars={24}
                     />
                     <label
                       class="media-title"
-                      visible={title((t) => Boolean(t))}
-                      label={title((t) => t || "")}
+                      visible={(get) => Boolean(get(title))}
+                      label={(get) => get(title) || ""}
                       ellipsize={Pango.EllipsizeMode.END}
                       maxWidthChars={36}
                     />
@@ -161,158 +151,177 @@ function MediaLeft({
                 </button>
               )}
             </box>
-          )
+          );
         }}
-      </With>
+      </Show>
     </box>
-  )
+  );
 }
 
 function Workspaces({ monitorName }: { monitorName: string }) {
-  const monitorWorkspaces = hyprland.workspaces((all) =>
-    all.filter((w) => w.monitor === monitorName),
-  )
+  const monitorWorkspaces = monitorWorkspacesAtom(monitorName);
 
   return (
     <box class="workspaces" spacing={2}>
-      <For each={monitorWorkspaces}>
-        {(ws) => {
-          const isFocused = hyprland.activeByMonitor(
-            (active) => active[monitorName] === ws.name,
-          )
-          return (
-            <button
-              class={isFocused((f) => `bar-btn ws-btn${f ? " focused" : ""}`)}
-              $={onPress(() => hyprland.focusWorkspace(ws))}
-            >
-              <label class="ws-label" label={ws.name} />
-            </button>
-          )
-        }}
+      <For each={monitorWorkspaces} key={(ws) => ws.name}>
+        {(ws) => (
+          <button
+            class={(get) =>
+              `bar-btn ws-btn${get(activeByMonitorAtom)[monitorName] === ws.name ? " focused" : ""}`
+            }
+            onPress={() => runEffect(focusWorkspace(ws))}
+          >
+            <label class="ws-label" label={ws.name} />
+          </button>
+        )}
       </For>
     </box>
-  )
+  );
 }
 
 function TrayButton({ item }: { item: AstalTray.TrayItem }) {
-  const gicon = createBinding(item, "gicon")
-  const tooltip = createBinding(item, "tooltipMarkup")
+  const gicon = gobjectAtom(item, "gicon", (i) => i.getGicon());
+  const tooltip = gobjectAtom(item, "tooltip-markup", (i) => i.getTooltipMarkup());
 
   const setup = (btn: Gtk.Button) => {
-    const popover = Gtk.PopoverMenu.new_from_model(item.menuModel)
-    popover.set_has_arrow(false)
-    popover.set_parent(btn)
-    if (item.actionGroup) {
-      popover.insert_action_group("dbusmenu", item.actionGroup)
+    const popover = Gtk.PopoverMenu.newFromModel(item.getMenuModel());
+    popover.setHasArrow(false);
+    popover.setParent(btn);
+    const group = item.getActionGroup();
+    if (group) {
+      popover.insertActionGroup("dbusmenu", group);
     }
 
-    const menuSig = item.connect("notify::menu-model", () => {
-      popover.set_menu_model(item.menuModel)
-    })
-    const actionSig = item.connect("notify::action-group", () => {
-      if (item.actionGroup) {
-        popover.insert_action_group("dbusmenu", item.actionGroup)
-      }
-    })
+    onCleanup(
+      connectSignal(item, "notify::menu-model", () => {
+        popover.setMenuModel(item.getMenuModel());
+      }),
+    );
+    onCleanup(
+      connectSignal(item, "notify::action-group", () => {
+        const nextGroup = item.getActionGroup();
+        if (nextGroup) popover.insertActionGroup("dbusmenu", nextGroup);
+      }),
+    );
 
     bindPress(btn, {
       primary: () => {
-        if (item.isMenu && item.menuModel) {
-          popover.popup()
+        if (item.getIsMenu() && item.getMenuModel()) {
+          popover.popup();
         } else {
-          item.activate(0, 0)
+          item.activate(0, 0);
         }
       },
       secondary: () => {
-        if (item.menuModel) {
-          popover.popup()
+        if (item.getMenuModel()) {
+          popover.popup();
         }
       },
-    })
+    });
 
-    onCleanup(() => {
-      item.disconnect(menuSig)
-      item.disconnect(actionSig)
-      popover.unparent()
-    })
-  }
+    onCleanup(() => popover.unparent());
+  };
 
   return (
-    <button $={setup} class="bar-btn tray-btn" tooltipMarkup={tooltip((t) => t || "")}>
+    <button
+      ref={setup}
+      class="bar-btn tray-btn"
+      tooltipMarkup={(get) => get(tooltip) || null}
+    >
       <box halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER}>
         <image
-          visible={gicon((g) => Boolean(g))}
-          gicon={gicon((g) => g!)}
+          visible={(get) => Boolean(get(gicon))}
+          gicon={gicon}
           pixelSize={16}
         />
         <label
           class="icon tray-fallback-icon"
-          visible={gicon((g) => !g)}
+          visible={(get) => !get(gicon)}
           label="apps"
         />
       </box>
     </button>
-  )
+  );
 }
 
 function SysTray() {
-  const items = createBinding(tray, "items")
   return (
-    <box class="systray" spacing={0} visible={items((list) => list.length > 0)}>
-      <For each={items}>{(item) => <TrayButton item={item} />}</For>
+    <box
+      class="systray"
+      spacing={0}
+      visible={(get) => get(trayItemsAtom).length > 0}
+    >
+      <For each={trayItemsAtom} key={(item) => item.getItemId()}>
+        {(item) => <TrayButton item={item} />}
+      </For>
     </box>
-  )
+  );
 }
 
 function Volume() {
-  const audio = wp?.audio
-  const speaker = audio?.defaultSpeaker
-  if (!audio || !speaker) return <box visible={false} />
+  const toggleMute = () => {
+    const speaker = registry.get(defaultSpeakerAtom);
+    if (speaker) speaker.setMute(!speaker.getMute());
+  };
 
-  const volume = createBinding(speaker, "volume")
-  const muted = createBinding(speaker, "mute")
-  const speakers = createBinding(audio, "speakers")((list) => list ?? [])
-  const mic = audio.defaultMicrophone
-  const micMuted = mic ? createBinding(mic, "mute") : null
+  const setVolume = (next: number) => {
+    const speaker = registry.get(defaultSpeakerAtom);
+    if (speaker) speaker.setVolume(Math.max(0.0, Math.min(1.5, next)));
+  };
 
-  const icon = createComputed([muted, volume], (m, v) =>
-    volumeIconName(m, Math.round(v * 100)),
-  )
-  const label = volume((v) => `${Math.round(v * 100)}%`)
+  const toggleMicMute = () => {
+    const mic = registry.get(defaultMicAtom);
+    if (mic) mic.setMute(!mic.getMute());
+  };
 
   const setupInteractions = (btn: Gtk.MenuButton) => {
     const scroll = new Gtk.EventControllerScroll({
       flags: Gtk.EventControllerScrollFlags.VERTICAL,
-    })
-    scroll.connect("scroll", (_ctrl, _dx, dy) => {
-      const delta = dy < 0 ? 0.05 : -0.05
-      const next = Math.max(0.0, Math.min(1.5, speaker.volume + delta))
-      speaker.volume = next
-      return true
-    })
-    btn.add_controller(scroll)
+    });
+    onCleanup(
+      connectSignal(scroll, "scroll", (_dx: number, dy: number) => {
+        const speaker = registry.get(defaultSpeakerAtom);
+        if (!speaker) return true;
+        const delta = dy < 0 ? 0.05 : -0.05;
+        setVolume(speaker.getVolume() + delta);
+        return true;
+      }),
+    );
+    btn.addController(scroll);
 
-    const toggle = btn.get_first_child() ?? btn
+    const toggle = btn.getFirstChild() ?? btn;
     bindPress(toggle, {
       primary: () => {
-        if (btn.active) btn.popdown()
-        else btn.popup()
+        if (btn.getActive()) btn.popdown();
+        else btn.popup();
       },
-      secondary: () => {
-        speaker.mute = !speaker.mute
-      },
-    })
-  }
+      secondary: toggleMute,
+    });
+  };
 
   return (
     <menubutton
-      $={setupInteractions}
-      class={muted((m) => `bar-menu-btn vol-btn${m ? " muted" : ""}`)}
+      ref={setupInteractions}
+      visible={(get) => get(defaultSpeakerAtom) !== null}
+      class={(get) =>
+        `bar-menu-btn vol-btn${get(speakerMutedAtom) ? " muted" : ""}`
+      }
       tooltipText="Click: audio controls • Right-click: mute • Scroll: volume"
     >
       <box spacing={5}>
-        <label class="icon vol-icon" label={icon} />
-        <label class="bar-text" label={label} />
+        <label
+          class="icon vol-icon"
+          label={(get) =>
+            volumeIconName(
+              get(speakerMutedAtom),
+              Math.round(get(speakerVolumeAtom) * 100),
+            )
+          }
+        />
+        <label
+          class="bar-text"
+          label={(get) => `${Math.round(get(speakerVolumeAtom) * 100)}%`}
+        />
       </box>
 
       <popover class="audio-popover" hasArrow={false}>
@@ -324,84 +333,94 @@ function Volume() {
         >
           <box spacing={8} valign={Gtk.Align.CENTER}>
             <button
-              class={muted((m) => `audio-mute-btn${m ? " muted" : ""}`)}
-              $={onPress(() => {
-                speaker.mute = !speaker.mute
-              })}
+              class={(get) =>
+                `audio-mute-btn${get(speakerMutedAtom) ? " muted" : ""}`
+              }
+              onPress={toggleMute}
               tooltipText="Toggle mute"
             >
-              <label class="icon audio-pop-icon" label={icon} />
+              <label
+                class="icon audio-pop-icon"
+                label={(get) =>
+                  volumeIconName(
+                    get(speakerMutedAtom),
+                    Math.round(get(speakerVolumeAtom) * 100),
+                  )
+                }
+              />
             </button>
-            <slider
+            <scale
               class="audio-slider"
               hexpand
               min={0}
               max={1.5}
-              value={volume}
-              onChangeValue={(self: Gtk.Scale) => {
-                speaker.volume = self.get_value()
-              }}
+              value={speakerVolumeAtom}
+              onChangeValue={setVolume}
             />
-            <label class="audio-pct" label={label} widthChars={4} xalign={1} />
+            <label
+              class="audio-pct"
+              label={(get) => `${Math.round(get(speakerVolumeAtom) * 100)}%`}
+              widthChars={4}
+              xalign={1}
+            />
           </box>
 
-          {/* Output sink switcher when multiple sinks exist */}
           <box
             orientation={Gtk.Orientation.VERTICAL}
             spacing={4}
-            visible={speakers((list) => list.length > 1)}
+            visible={(get) => get(speakersAtom).length > 1}
           >
-            <label class="audio-section-title" label="Output" halign={Gtk.Align.START} />
-            <For each={speakers}>
+            <label
+              class="audio-section-title"
+              label="Output"
+              halign={Gtk.Align.START}
+            />
+            <For each={speakersAtom} key={(sink) => sink.getId()}>
               {(sink) => {
-                const isDef = createBinding(sink, "isDefault")
-                const desc = createBinding(sink, "description")
+                const isDef = gobjectAtom(sink, "is-default", (s) => s.getIsDefault());
+                const desc = gobjectAtom(sink, "description", (s) => s.getDescription());
                 return (
                   <button
-                    class={isDef((d) => `audio-sink-btn${d ? " active" : ""}`)}
-                    $={onPress(() => sink.set_is_default(true))}
+                    class={(get) => `audio-sink-btn${get(isDef) ? " active" : ""}`}
+                    onPress={() => sink.setIsDefault(true)}
                   >
                     <box spacing={6}>
                       <label
                         class="icon audio-sink-check"
-                        label={isDef((d) => (d ? "check" : "speaker"))}
+                        label={(get) => (get(isDef) ? "check" : "speaker")}
                       />
                       <label
-                        label={desc((d) => d || sink.name || "Speaker")}
+                        label={(get) => get(desc) || sink.getName() || "Speaker"}
                         halign={Gtk.Align.START}
                         ellipsize={Pango.EllipsizeMode.END}
                         hexpand
                       />
                     </box>
                   </button>
-                )
+                );
               }}
             </For>
           </box>
 
-          {/* Footer: mic mute + pavucontrol */}
           <box spacing={6} homogeneous>
-            {mic && micMuted && (
-              <button
-                class={micMuted((m) => `audio-footer-btn${m ? " muted" : ""}`)}
-                $={onPress(() => {
-                  mic.mute = !mic.mute
-                })}
-              >
-                <box spacing={5} halign={Gtk.Align.CENTER}>
-                  <label
-                    class="icon audio-footer-icon"
-                    label={micMuted((m) => (m ? "mic_off" : "mic"))}
-                  />
-                  <label label={micMuted((m) => (m ? "Mic Muted" : "Mic Live"))} />
-                </box>
-              </button>
-            )}
+            <button
+              visible={(get) => get(defaultMicAtom) !== null}
+              class={(get) => `audio-footer-btn${get(micMutedAtom) ? " muted" : ""}`}
+              onPress={toggleMicMute}
+            >
+              <box spacing={5} halign={Gtk.Align.CENTER}>
+                <label
+                  class="icon audio-footer-icon"
+                  label={(get) => (get(micMutedAtom) ? "mic_off" : "mic")}
+                />
+                <label
+                  label={(get) => (get(micMutedAtom) ? "Mic Muted" : "Mic Live")}
+                />
+              </box>
+            </button>
             <button
               class="audio-footer-btn"
-              $={onPress(() => {
-                void execAsync(["pavucontrol"]).catch(() => void 0)
-              })}
+              onPress={() => runEffect(spawnDetached(["pavucontrol"]))}
             >
               <box spacing={5} halign={Gtk.Align.CENTER}>
                 <label class="icon audio-footer-icon" label="tune" />
@@ -412,121 +431,129 @@ function Volume() {
         </box>
       </popover>
     </menubutton>
-  )
+  );
 }
 
 function Battery() {
-  const present = createBinding(battery, "isPresent")
-  const percentage = createBinding(battery, "percentage")
-  const state = createBinding(battery, "state")
-
-  const pct = percentage((p) => Math.round(p * 100))
-  const icon = createComputed([state, pct], (s, p) => batteryIconName(s, p))
-  const batClass = pct((p) =>
-    p <= 15 ? "bar-item bat-box critical" : p <= 25 ? "bar-item bat-box low" : "bar-item bat-box",
-  )
-
   return (
-    <box class={batClass} visible={present} spacing={4}>
-      <label class="icon bat-icon" label={icon} />
-      <label class="bar-text" label={pct((p) => `${p}%`)} />
+    <box
+      class={(get) => {
+        const p = get(batteryPercentAtom);
+        return p <= 15
+          ? "bar-item bat-box critical"
+          : p <= 25
+            ? "bar-item bat-box low"
+            : "bar-item bat-box";
+      }}
+      visible={batteryPresentAtom}
+      spacing={4}
+    >
+      <label
+        class="icon bat-icon"
+        label={(get) => batteryIconName(get(batteryStateAtom), get(batteryPercentAtom))}
+      />
+      <label class="bar-text" label={(get) => `${get(batteryPercentAtom)}%`} />
     </box>
-  )
+  );
 }
 
 function NotificationBell() {
-  const { drawerOpen, dnd, count, toggleDrawer, toggleDnd } = notificationState
-
-  const bellIcon = createComputed([dnd, count], (isDnd, c) =>
-    isDnd ? "notifications_off" : c > 0 ? "notifications_active" : "notifications",
-  )
-
-  const bellClass = createComputed([drawerOpen, dnd, count], (open, isDnd, c) => {
-    const cls = ["bar-btn", "bell-btn"]
-    if (open) cls.push("open")
-    if (isDnd) cls.push("dnd")
-    else if (c > 0) cls.push("unread")
-    return cls.join(" ")
-  })
-
-  const iconClass = createComputed([dnd, count], (isDnd, c) =>
-    c > 0 && !isDnd ? "icon bell-icon" : "icon icon-outline bell-icon",
-  )
+  const { drawerOpen, dnd, count, toggleDrawer, toggleDnd } = notificationState;
 
   return (
     <button
-      class={bellClass}
-      $={onPress({
+      class={(get) => {
+        const cls = ["bar-btn", "bell-btn"];
+        if (get(drawerOpen)) cls.push("open");
+        if (get(dnd)) cls.push("dnd");
+        else if (get(count) > 0) cls.push("unread");
+        return cls.join(" ");
+      }}
+      onPress={{
         primary: () => {
-          quickMenuState.close()
-          toggleDrawer()
+          quickMenuState.close();
+          toggleDrawer();
         },
         secondary: toggleDnd,
-      })}
+      }}
       tooltipText="Notifications (Right-click: DND)"
     >
       <box spacing={4}>
-        <label class={iconClass} label={bellIcon} />
+        <label
+          class={(get) =>
+            get(count) > 0 && !get(dnd)
+              ? "icon bell-icon"
+              : "icon icon-outline bell-icon"
+          }
+          label={(get) =>
+            get(dnd)
+              ? "notifications_off"
+              : get(count) > 0
+                ? "notifications_active"
+                : "notifications"
+          }
+        />
         <label
           class="bell-count"
-          visible={count((c) => c > 0)}
-          label={count((c) => String(c))}
+          visible={(get) => get(count) > 0}
+          label={(get) => String(get(count))}
         />
       </box>
     </button>
-  )
+  );
 }
 
 function Clock() {
   return (
     <button
-      class={quickMenuState.open((open) => `bar-btn clock-btn${open ? " open" : ""}`)}
-      $={onPress(() => quickMenuState.toggle())}
+      class={(get) =>
+        `bar-btn clock-btn${get(quickMenuState.open) ? " open" : ""}`
+      }
+      onPress={() => quickMenuState.toggle()}
       tooltipText="Calendar, Quick Controls & Power (SUPER+X)"
     >
-      <label class="bar-text clock-label" label={clockText} />
+      <label class="bar-text clock-label" label={clockAtom} />
     </button>
-  )
+  );
 }
 
 export default function Bar({
-  gdkmonitor,
+  application,
+  monitor,
   monitorIndex,
   isMultiMonitor,
 }: {
-  gdkmonitor: Gdk.Monitor
-  monitorIndex: number
-  isMultiMonitor: boolean
+  application: Gtk.Application;
+  monitor: Gdk.Monitor;
+  monitorIndex: number;
+  isMultiMonitor: boolean;
 }) {
-  const { TOP, LEFT, RIGHT } = Astal.WindowAnchor
-  const monitorName = gdkmonitor.connector || `monitor-${monitorIndex}`
+  const monitorName = monitor.getConnector() || `monitor-${monitorIndex}`;
 
   return (
     <window
-      $={(self) => {
-        if (self instanceof Gtk.Window) {
-          onCleanup(() => self.destroy())
-        }
+      ref={(win) => {
+        onCleanup(() => win.destroy());
       }}
       visible
       name={`bar-${monitorName}`}
       namespace="shell-bar"
       class="bar-window"
-      gdkmonitor={gdkmonitor}
-      layer={Astal.Layer.BOTTOM}
-      exclusivity={Astal.Exclusivity.EXCLUSIVE}
-      anchor={TOP | LEFT | RIGHT}
+      monitor={monitor}
+      layer={LayerShell.Layer.BOTTOM}
+      exclusivity="exclusive"
+      anchors={["top", "left", "right"]}
       heightRequest={27}
-      application={shellApp.gtkApp}
+      application={application}
     >
       <centerbox class="bar" hexpand>
-        <box $type="start" spacing={0}>
+        <box slot="start" spacing={0}>
           <MediaLeft monitorIndex={monitorIndex} isMultiMonitor={isMultiMonitor} />
         </box>
-        <box $type="center" spacing={0}>
+        <box slot="center" spacing={0}>
           <Workspaces monitorName={monitorName} />
         </box>
-        <box $type="end" spacing={0}>
+        <box slot="end" spacing={0}>
           <SysTray />
           <Volume />
           <Battery />
@@ -535,5 +562,5 @@ export default function Bar({
         </box>
       </centerbox>
     </window>
-  )
+  );
 }

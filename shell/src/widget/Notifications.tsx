@@ -1,214 +1,226 @@
-import Astal from "gi://Astal?version=4.0"
-import Gdk from "gi://Gdk?version=4.0"
-import Gtk from "gi://Gtk?version=4.0"
-import GLib from "gi://GLib"
-import Pango from "gi://Pango"
-import AstalNotifd from "gi://AstalNotifd"
-import { Accessor, createBinding, createComputed, createState, For, onCleanup } from "gnim"
-import shellApp from "../lib/app"
-import { bindPress, onPress } from "../lib/utils"
+import { existsSync } from "node:fs";
+import type * as AstalNotifd from "@gtkx/gi/astalnotifd";
+import { Urgency } from "@gtkx/gi/astalnotifd";
+import * as Gdk from "@gtkx/gi/gdk";
+import * as GLib from "@gtkx/gi/glib";
+import * as Gtk from "@gtkx/gi/gtk";
+import * as LayerShell from "@gtkx/gi/gtk4layershell";
+import * as Pango from "@gtkx/gi/pango";
+import { Atom } from "effect/reactivity";
+import {
+  dndAtom,
+  getNotifd,
+  notifCountAtom,
+  notificationsAtom,
+} from "../services/astal.ts";
+import { bindPress } from "../ui/press.ts";
+import { connectSignal, For, onCleanup, registry } from "../ui/runtime.ts";
 
-const notifd = AstalNotifd.get_default()
-
-const [drawerOpen, setDrawerOpen] = createState(false)
-const [popups, setPopups] = createState<AstalNotifd.Notification[]>([])
-
-const allNotifications = createBinding(notifd, "notifications")
-const dnd = createBinding(notifd, "dontDisturb")
-const count = allNotifications((list) => list.length)
+export const drawerOpenAtom = Atom.make(false).pipe(Atom.keepAlive);
+export const popupsAtom = Atom.make<readonly AstalNotifd.Notification[]>([]).pipe(Atom.keepAlive);
 
 function isCritical(n: AstalNotifd.Notification): boolean {
-  return n.urgency === AstalNotifd.Urgency.CRITICAL
+  return n.getUrgency() === Urgency.CRITICAL;
 }
 
 function timeoutMsFor(n: AstalNotifd.Notification): number {
-  if (isCritical(n)) return 0
-  if (n.expireTimeout > 0) return n.expireTimeout
-  return 5000
+  if (isCritical(n)) return 0;
+  const exp = n.getExpireTimeout();
+  if (exp > 0) return exp;
+  return 5000;
 }
 
-function removePopup(id: number) {
-  setPopups((prev) => prev.filter((n) => n.id !== id))
+function removePopup(id: number): void {
+  registry.update(popupsAtom, (prev) => prev.filter((n) => n.getId() !== id));
 }
 
 function hasThemeIcon(name?: string | null): boolean {
-  if (!name) return false
-  const display = Gdk.Display.get_default()
-  if (!display) return false
-  return Gtk.IconTheme.get_for_display(display).has_icon(name)
-}
-
-function fileExists(path?: string | null): boolean {
-  if (!path) return false
-  const clean = path.startsWith("file://") ? path.slice("file://".length) : path
-  return GLib.file_test(clean, GLib.FileTest.EXISTS)
+  if (!name) return false;
+  const display = Gdk.Display.getDefault();
+  if (!display) return false;
+  return Gtk.IconTheme.getForDisplay(display).hasIcon(name);
 }
 
 function cleanFilePath(path: string): string {
-  return path.startsWith("file://") ? path.slice("file://".length) : path
+  return path.startsWith("file://") ? path.slice("file://".length) : path;
+}
+
+function fileExists(path?: string | null): boolean {
+  if (!path) return false;
+  return existsSync(cleanFilePath(path));
 }
 
 function formatTime(unixSeconds: number): string {
-  if (!unixSeconds) return ""
-  const dt = GLib.DateTime.new_from_unix_local(unixSeconds)
-  return dt?.format("%H:%M") ?? ""
+  if (!unixSeconds) return "";
+  const dt = GLib.DateTime.newFromUnixLocal(unixSeconds);
+  return dt?.format("%H:%M") ?? "";
 }
 
 function isValidPangoMarkup(text: string): boolean {
   try {
-    Pango.parse_markup(text, -1, "\0")
-    return true
+    Pango.parseMarkup(text, -1, "\0");
+    return true;
   } catch {
-    return false
+    return false;
   }
 }
 
 type ResolvedIcon =
   | { kind: "file"; value: string }
   | { kind: "name"; value: string }
-  | { kind: "fallback" }
+  | { kind: "fallback" };
 
 function resolveIcon(n: AstalNotifd.Notification): ResolvedIcon {
-  if (n.image) {
-    if (fileExists(n.image)) return { kind: "file", value: cleanFilePath(n.image) }
-    if (hasThemeIcon(n.image)) return { kind: "name", value: n.image }
+  const image = n.getImage();
+  if (image) {
+    if (fileExists(image)) return { kind: "file", value: cleanFilePath(image) };
+    if (hasThemeIcon(image)) return { kind: "name", value: image };
   }
-  if (n.appIcon) {
-    if (fileExists(n.appIcon)) return { kind: "file", value: cleanFilePath(n.appIcon) }
-    if (hasThemeIcon(n.appIcon)) return { kind: "name", value: n.appIcon }
+  const appIcon = n.getAppIcon();
+  if (appIcon) {
+    if (fileExists(appIcon)) return { kind: "file", value: cleanFilePath(appIcon) };
+    if (hasThemeIcon(appIcon)) return { kind: "name", value: appIcon };
   }
-  if (n.desktopEntry && hasThemeIcon(n.desktopEntry)) {
-    return { kind: "name", value: n.desktopEntry }
+  const desktopEntry = n.getDesktopEntry();
+  if (desktopEntry && hasThemeIcon(desktopEntry)) {
+    return { kind: "name", value: desktopEntry };
   }
-  return { kind: "fallback" }
+  return { kind: "fallback" };
 }
 
-let subscribed = false
-function ensureSubscribed() {
-  if (subscribed) return
-  subscribed = true
+let subscribed = false;
 
-  notifd.connect("notified", (_, id: number, replaced: boolean) => {
-    const n = notifd.get_notification(id)
-    if (!n) return
-    if (notifd.dontDisturb && !isCritical(n)) return
+function ensureSubscribed(): void {
+  if (subscribed) return;
+  subscribed = true;
 
-    setPopups((prev) => {
-      if (replaced && prev.some((item) => item.id === id)) {
-        return prev.map((item) => (item.id === id ? n : item))
+  const notifd = getNotifd();
+
+  connectSignal(notifd, "notified", (id: number, replaced: boolean) => {
+    const n = notifd.getNotification(id);
+    if (!n) return;
+    if (notifd.getDontDisturb() && !isCritical(n)) return;
+
+    registry.update(popupsAtom, (prev) => {
+      if (replaced && prev.some((item) => item.getId() === id)) {
+        return prev.map((item) => (item.getId() === id ? n : item));
       }
-      const filtered = prev.filter((item) => item.id !== id)
-      return [n, ...filtered].slice(0, 5)
-    })
-  })
+      const filtered = prev.filter((item) => item.getId() !== id);
+      return [n, ...filtered].slice(0, 5);
+    });
+  });
 
-  notifd.connect("resolved", (_, id: number) => {
-    removePopup(id)
-  })
+  connectSignal(notifd, "resolved", (id: number) => {
+    removePopup(id);
+  });
 }
 
-export function toggleDrawer() {
-  setDrawerOpen((open) => !open)
+export function toggleDrawer(): void {
+  registry.update(drawerOpenAtom, (open) => !open);
 }
 
-export function closeDrawer() {
-  setDrawerOpen(false)
+export function closeDrawer(): void {
+  registry.set(drawerOpenAtom, false);
 }
 
-export function toggleDnd() {
-  notifd.dontDisturb = !notifd.dontDisturb
+export function toggleDnd(): void {
+  const notifd = getNotifd();
+  notifd.setDontDisturb(!notifd.getDontDisturb());
 }
 
-export function clearAll() {
-  setPopups([])
-  for (const n of [...notifd.notifications]) {
-    n.dismiss()
+export function clearAll(): void {
+  registry.set(popupsAtom, []);
+  for (const n of [...(getNotifd().getNotifications() ?? [])]) {
+    n.dismiss();
   }
 }
 
 export const notificationState = {
-  drawerOpen,
-  dnd,
-  count,
+  drawerOpen: drawerOpenAtom,
+  dnd: dndAtom,
+  count: notifCountAtom,
   toggleDrawer,
   closeDrawer,
   toggleDnd,
   clearAll,
-}
+};
 
-interface CardProps {
-  notification: AstalNotifd.Notification
-  isToast: boolean
-}
+function NotificationCard({
+  notification: n,
+  isToast,
+}: {
+  notification: AstalNotifd.Notification;
+  isToast: boolean;
+}) {
+  const critical = isCritical(n);
+  const icon = resolveIcon(n);
+  const timestamp = formatTime(Number(n.getTime()));
+  const body = (n.getBody() ?? "").trim();
+  const bodyMarkup = body.length > 0 && isValidPangoMarkup(body);
+  const timeoutMs = isToast ? timeoutMsFor(n) : 0;
+  const actions = n.getActions() ?? [];
 
-function NotificationCard({ notification: n, isToast }: CardProps) {
-  const critical = isCritical(n)
-  const icon = resolveIcon(n)
-  const timestamp = formatTime(n.time)
-  const body = (n.body ?? "").trim()
-  const bodyMarkup = body.length > 0 && isValidPangoMarkup(body)
-  const timeoutMs = isToast ? timeoutMsFor(n) : 0
-
-  let timerId: number | null = null
-  let hovered = false
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let hovered = false;
 
   const clearTimer = () => {
-    if (timerId !== null) {
-      GLib.source_remove(timerId)
-      timerId = null
+    if (timer !== null) {
+      clearTimeout(timer);
+      timer = null;
     }
-  }
+  };
 
   const startTimer = () => {
-    clearTimer()
-    if (timeoutMs <= 0 || hovered) return
-    timerId = GLib.timeout_add(GLib.PRIORITY_DEFAULT, timeoutMs, () => {
-      timerId = null
-      removePopup(n.id)
-      if (n.transient) {
-        n.dismiss()
+    clearTimer();
+    if (timeoutMs <= 0 || hovered) return;
+    timer = setTimeout(() => {
+      timer = null;
+      removePopup(n.getId());
+      if (n.getTransient()) {
+        n.dismiss();
       }
-      return GLib.SOURCE_REMOVE
-    })
-  }
+    }, timeoutMs);
+  };
 
   const dismiss = () => {
-    clearTimer()
-    removePopup(n.id)
-    n.dismiss()
-  }
+    clearTimer();
+    removePopup(n.getId());
+    n.dismiss();
+  };
 
   const setupCard = (box: Gtk.Box) => {
     if (isToast && timeoutMs > 0) {
-      const motion = new Gtk.EventControllerMotion()
-      motion.connect("enter", () => {
-        hovered = true
-        clearTimer()
-      })
-      motion.connect("leave", () => {
-        hovered = false
-        startTimer()
-      })
-      box.add_controller(motion)
-      startTimer()
+      const motion = new Gtk.EventControllerMotion();
+      onCleanup(
+        connectSignal(motion, "enter", () => {
+          hovered = true;
+          clearTimer();
+        }),
+      );
+      onCleanup(
+        connectSignal(motion, "leave", () => {
+          hovered = false;
+          startTimer();
+        }),
+      );
+      box.addController(motion);
+      startTimer();
     }
 
     // Middle-click (wheel click) or right-click anywhere on the card dismisses it
-    bindPress(box, { secondary: dismiss, middle: dismiss })
-
-    onCleanup(clearTimer)
-  }
+    bindPress(box, { secondary: dismiss, middle: dismiss });
+    onCleanup(clearTimer);
+  };
 
   return (
     <box
-      $={setupCard}
+      ref={setupCard}
       class={`notif-card${critical ? " critical" : ""}`}
       orientation={Gtk.Orientation.VERTICAL}
       spacing={8}
       hexpand
     >
       <box spacing={10} valign={Gtk.Align.START} hexpand>
-        {/* Crisp SVG/file icon or Material Symbol fallback badge */}
         <box
           class={`notif-icon-wrap${icon.kind === "fallback" ? " fallback" : ""}${critical ? " critical" : ""}`}
           valign={Gtk.Align.START}
@@ -218,10 +230,20 @@ function NotificationCard({ notification: n, isToast }: CardProps) {
           heightRequest={38}
         >
           {icon.kind === "file" && (
-            <image file={icon.value} pixelSize={38} halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER} />
+            <image
+              file={icon.value}
+              pixelSize={38}
+              halign={Gtk.Align.CENTER}
+              valign={Gtk.Align.CENTER}
+            />
           )}
           {icon.kind === "name" && (
-            <image iconName={icon.value} pixelSize={38} halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER} />
+            <image
+              iconName={icon.value}
+              pixelSize={38}
+              halign={Gtk.Align.CENTER}
+              valign={Gtk.Align.CENTER}
+            />
           )}
           {icon.kind === "fallback" && (
             <label
@@ -239,7 +261,7 @@ function NotificationCard({ notification: n, isToast }: CardProps) {
           <box spacing={6} hexpand>
             <label
               class={`notif-app${critical ? " critical" : ""}`}
-              label={n.appName || "Notification"}
+              label={n.getAppName() || "Notification"}
               halign={Gtk.Align.START}
               xalign={0}
               ellipsize={Pango.EllipsizeMode.END}
@@ -248,7 +270,7 @@ function NotificationCard({ notification: n, isToast }: CardProps) {
             {timestamp !== "" && <label class="notif-time" label={timestamp} />}
             <button
               class="notif-close-btn"
-              $={onPress(dismiss)}
+              onPress={dismiss}
               valign={Gtk.Align.CENTER}
               tooltipText="Dismiss"
             >
@@ -258,7 +280,7 @@ function NotificationCard({ notification: n, isToast }: CardProps) {
 
           <label
             class="notif-summary"
-            label={n.summary || ""}
+            label={n.getSummary() || ""}
             halign={Gtk.Align.START}
             xalign={0}
             wrap
@@ -285,48 +307,52 @@ function NotificationCard({ notification: n, isToast }: CardProps) {
         </box>
       </box>
 
-      {n.actions.length > 0 && (
+      {actions.length > 0 && (
         <box class="notif-actions" spacing={6} homogeneous hexpand>
-          {n.actions.map((action) => (
+          {actions.map((action) => (
             <button
               class="notif-action-btn"
               hexpand
-              $={onPress(() => {
-                n.invoke(action.id)
-                if (isToast) removePopup(n.id)
-                if (!n.resident) n.dismiss()
-              })}
+              onPress={() => {
+                n.invoke(action.getId());
+                if (isToast) removePopup(n.getId());
+                if (!n.getResident()) n.dismiss();
+              }}
             >
-              <label label={action.label} ellipsize={Pango.EllipsizeMode.END} />
+              <label label={action.getLabel()} ellipsize={Pango.EllipsizeMode.END} />
             </button>
           ))}
         </box>
       )}
     </box>
-  )
+  );
 }
 
-export function NotificationPopups({ suppressed }: { suppressed: Accessor<boolean> }) {
-  ensureSubscribed()
-  const { TOP, RIGHT } = Astal.WindowAnchor
-  const visible = createComputed(
-    [popups, drawerOpen, suppressed],
-    (list, open, sup) => list.length > 0 && !open && !sup,
-  )
+export function NotificationPopups({
+  application,
+  suppressed,
+}: {
+  application: Gtk.Application;
+  suppressed: Atom.Atom<boolean>;
+}) {
+  ensureSubscribed();
 
   return (
     <window
       name="shell-notifications-toasts"
       namespace="shell-notifications"
       class="toast-window"
-      layer={Astal.Layer.OVERLAY}
-      exclusivity={Astal.Exclusivity.IGNORE}
-      keymode={Astal.Keymode.NONE}
-      anchor={TOP | RIGHT}
+      layer={LayerShell.Layer.OVERLAY}
+      exclusivity="ignore"
+      keyboardMode={LayerShell.KeyboardMode.NONE}
+      anchors={["top", "right"]}
       marginTop={35}
       marginRight={10}
-      visible={visible}
-      application={shellApp.gtkApp}
+      hideOnClose
+      visible={(get) =>
+        get(popupsAtom).length > 0 && !get(drawerOpenAtom) && !get(suppressed)
+      }
+      application={application}
     >
       <box
         class="toast-stack"
@@ -334,53 +360,54 @@ export function NotificationPopups({ suppressed }: { suppressed: Accessor<boolea
         spacing={8}
         widthRequest={372}
       >
-        <For each={popups}>
-          {(notification) => <NotificationCard notification={notification} isToast={true} />}
+        <For each={popupsAtom} key={(n) => n.getId()}>
+          {(notification) => (
+            <NotificationCard notification={notification} isToast={true} />
+          )}
         </For>
       </box>
     </window>
-  )
+  );
 }
 
-export function NotificationDrawer() {
-  ensureSubscribed()
-  const { TOP, RIGHT } = Astal.WindowAnchor
+export function NotificationDrawer({ application }: { application: Gtk.Application }) {
+  ensureSubscribed();
 
-  const history = allNotifications((list) =>
-    [...list].sort((a, b) => (b.time - a.time) || (b.id - a.id)),
-  )
+  const historyAtom = Atom.readable((get) =>
+    [...get(notificationsAtom)].sort(
+      (a, b) => Number(b.getTime() - a.getTime()) || b.getId() - a.getId(),
+    ),
+  );
 
-  const headerTitle = count((c) => (c > 0 ? `Notifications (${c})` : "Notifications"))
-  const emptyText = dnd((isDnd) =>
-    isDnd ? "Do Not Disturb is enabled" : "No notifications",
-  )
-
-  const setupEscape = (win: Gtk.Widget) => {
-    const key = new Gtk.EventControllerKey()
-    key.connect("key-pressed", (_ctrl, keyval) => {
-      if (keyval === Gdk.KEY_Escape) {
-        closeDrawer()
-        return true
-      }
-      return false
-    })
-    win.add_controller(key)
-  }
+  const setupEscape = (win: Gtk.Window) => {
+    const key = new Gtk.EventControllerKey();
+    onCleanup(
+      connectSignal(key, "key-pressed", (keyval: number) => {
+        if (keyval === Gdk.KEY_Escape) {
+          closeDrawer();
+          return true;
+        }
+        return false;
+      }),
+    );
+    win.addController(key);
+  };
 
   return (
     <window
-      $={setupEscape}
+      ref={setupEscape}
       name="shell-notifications-drawer"
       namespace="shell-notifications"
       class="drawer-window"
-      layer={Astal.Layer.OVERLAY}
-      exclusivity={Astal.Exclusivity.IGNORE}
-      keymode={Astal.Keymode.ON_DEMAND}
-      anchor={TOP | RIGHT}
+      layer={LayerShell.Layer.OVERLAY}
+      exclusivity="ignore"
+      keyboardMode={LayerShell.KeyboardMode.ON_DEMAND}
+      anchors={["top", "right"]}
       marginTop={35}
       marginRight={10}
-      visible={drawerOpen}
-      application={shellApp.gtkApp}
+      hideOnClose
+      visible={drawerOpenAtom}
+      application={application}
     >
       <box
         class="drawer-card"
@@ -391,26 +418,29 @@ export function NotificationDrawer() {
         <box class="drawer-header" spacing={8} hexpand>
           <label
             class="drawer-title"
-            label={headerTitle}
+            label={(get) => {
+              const c = get(notifCountAtom);
+              return c > 0 ? `Notifications (${c})` : "Notifications";
+            }}
             halign={Gtk.Align.START}
             hexpand
           />
           <button
-            class={dnd((isDnd) => `drawer-pill${isDnd ? " active" : ""}`)}
-            $={onPress(toggleDnd)}
+            class={(get) => `drawer-pill${get(dndAtom) ? " active" : ""}`}
+            onPress={toggleDnd}
           >
-            <label label={dnd((isDnd) => (isDnd ? "DND On" : "DND"))} />
+            <label label={(get) => (get(dndAtom) ? "DND On" : "DND")} />
           </button>
           <button
             class="drawer-pill"
-            visible={count((c) => c > 0)}
-            $={onPress(clearAll)}
+            visible={(get) => get(notifCountAtom) > 0}
+            onPress={clearAll}
           >
             <label label="Clear" />
           </button>
           <button
             class="drawer-close-btn"
-            $={onPress(closeDrawer)}
+            onPress={closeDrawer}
             tooltipText="Close"
           >
             <label class="icon drawer-close-icon" label="close" />
@@ -419,25 +449,29 @@ export function NotificationDrawer() {
 
         <label
           class="drawer-empty"
-          visible={count((c) => c === 0)}
-          label={emptyText}
+          visible={(get) => get(notifCountAtom) === 0}
+          label={(get) =>
+            get(dndAtom) ? "Do Not Disturb is enabled" : "No notifications"
+          }
           halign={Gtk.Align.CENTER}
         />
 
         <scrolledwindow
-          visible={count((c) => c > 0)}
+          visible={(get) => get(notifCountAtom) > 0}
           hscrollbarPolicy={Gtk.PolicyType.NEVER}
           vscrollbarPolicy={Gtk.PolicyType.AUTOMATIC}
           propagateNaturalHeight
           maxContentHeight={540}
         >
           <box orientation={Gtk.Orientation.VERTICAL} spacing={8}>
-            <For each={history}>
-              {(notification) => <NotificationCard notification={notification} isToast={false} />}
+            <For each={historyAtom} key={(n) => n.getId()}>
+              {(notification) => (
+                <NotificationCard notification={notification} isToast={false} />
+              )}
             </For>
           </box>
         </scrolledwindow>
       </box>
     </window>
-  )
+  );
 }

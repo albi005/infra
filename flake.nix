@@ -80,6 +80,18 @@
         config.allowUnfree = true;
       };
 
+      pkgs2611 = import inputs.nixos-2611 {
+        inherit system;
+        config.allowUnfree = true;
+      };
+
+      shellPkgs = import ./shell {
+        lib = pkgs2611.lib;
+        pkgs = pkgs2611;
+        inherit nixos-unstable;
+        astalPkgs = inputs.astal.packages.${system};
+      };
+
       mkHost =
         hostname:
         inputs.nixos-2611.lib.nixosSystem {
@@ -101,6 +113,12 @@
         modelsim = pkgs2511.callPackage ./pkgs/modelsim { };
         quartus-ii-13_1 = pkgs2511.callPackage ./pkgs/quartus-ii-13_1 { };
         kcl-language-server = pkgs2511.callPackage ./pkgs/kcl-language-server { };
+        desktop-shell = shellPkgs.desktopShell;
+      };
+
+      devShells.${system} = {
+        default = shellPkgs.devShell;
+        shell = shellPkgs.devShell;
       };
 
       nixosConfigurations = {
