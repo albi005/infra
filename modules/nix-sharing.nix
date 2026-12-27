@@ -27,9 +27,6 @@ in
 
   nix = {
     settings = {
-      # Needed on `redstone` so `nix-daemon` accepts unsigned local inputs
-      # copied over `ssh-ng`. Adds no real privilege: `albi` is already in `wheel`.
-      trusted-users = lib.mkIf isRedstone [ "albi" ];
       # Priority 45 (>40) keeps cache.nixos.org first for upstream nixpkgs
       # while pulling custom derivations from redstone when it's online.
       substituters = lib.mkIf (!isRedstone) [

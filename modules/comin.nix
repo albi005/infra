@@ -9,9 +9,17 @@
 {
   config,
   lib,
+  inputs,
   ...
 }:
 {
+  # needed because of some legacy bullshit comin decided to support.
+  # https://github.com/nlewo/comin/pull/214
+  # https://app.t3.codes/59a92161-dd99-45ad-8905-015181e1e181/22e9f998-ce2b-48a2-89cb-b22f9580ee40
+  # comin uses `lib.mkPackageOption pkgs "comin" { };`, which requires the comin package to be in nixpkgs.
+  # this overlay adds it
+  nixpkgs.overlays = [ inputs.comin.overlays.default ];
+
   services.comin = {
     enable = lib.mkDefault true;
 

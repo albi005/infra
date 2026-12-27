@@ -6,7 +6,7 @@
   imports = [
     ./hardware-configuration.nix
     ./alb1.nix
-    ./commute-runner.nix
+    # ./commute-runner.nix
     ../../modules/base.nix
     ../../modules/icss.nix
     ../../modules/cloudflared.nix
@@ -14,11 +14,6 @@
   ];
 
   networking.hostName = "iron";
-
-  # Allow desktops (`redstone`, `netherite`) to push pre-built closures to iron
-  # via `nh os switch --target-host albi@iron` so iron doesn't have to compile
-  # heavy apps (e.g. .NET) on its 2 threads. Inbound only — zero outbound SSH.
-  nix.settings.trusted-users = [ "albi" ];
 
   boot.loader.systemd-boot.enable = false;
 
