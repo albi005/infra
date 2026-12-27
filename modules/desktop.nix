@@ -13,7 +13,6 @@ in
   imports = [
     ./agents.nix
     ./hypr-extras.nix
-    ./launchers.nix
     ./shell.nix
   ];
 
