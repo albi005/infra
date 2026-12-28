@@ -9,14 +9,8 @@ export interface PressHandlers {
   readonly middle?: () => void;
 }
 
-/**
- * Trigger widget actions on mouse-down (`pressed`) instead of mouse-up (`clicked`),
- * while preserving keyboard activation (Space/Enter) on regular `Gtk.Button`s.
- */
-export function bindPress(
-  widget: Gtk.Widget,
-  handlers: (() => void) | PressHandlers,
-): void {
+/** Fire widget actions on mouse-down while keeping Space/Enter activation on Gtk.Button. */
+export function bindPress(widget: Gtk.Widget, handlers: (() => void) | PressHandlers): void {
   const { primary, secondary, middle } =
     typeof handlers === "function" ? { primary: handlers } : handlers;
 
@@ -25,38 +19,32 @@ export function bindPress(
     const click = new Gtk.GestureClick();
     click.setButton(button);
     click.setPropagationPhase(Gtk.PropagationPhase.CAPTURE);
-
-    const offPressed = connectSignal(click, "pressed", () => {
-      if (trackPointer) pointerActive = true;
-      click.setState(Gtk.EventSequenceState.CLAIMED);
-      fn();
-    });
-    onCleanup(offPressed);
-
+    onCleanup(
+      connectSignal(click, "pressed", () => {
+        if (trackPointer) pointerActive = true;
+        click.setState(Gtk.EventSequenceState.CLAIMED);
+        fn();
+      }),
+    );
     if (trackPointer) {
-      const offEnd = connectSignal(click, "end", () => {
-        GLib.idleAdd(GLib.PRIORITY_DEFAULT, () => {
-          pointerActive = false;
-          return GLib.SOURCE_REMOVE;
-        });
-      });
-      onCleanup(offEnd);
+      onCleanup(
+        connectSignal(click, "end", () => {
+          GLib.idleAdd(GLib.PRIORITY_DEFAULT, () => {
+            pointerActive = false;
+            return GLib.SOURCE_REMOVE;
+          });
+        }),
+      );
     }
-
     widget.addController(click);
     return () => pointerActive;
   };
 
   if (primary) {
-    const keepKeyboard =
-      widget instanceof Gtk.Button && !(widget instanceof Gtk.ToggleButton);
+    const keepKeyboard = widget instanceof Gtk.Button && !(widget instanceof Gtk.ToggleButton);
     const isPointerActive = attach(Gdk.BUTTON_PRIMARY, primary, keepKeyboard);
     if (keepKeyboard) {
-      const offClicked = connectSignal(widget, "clicked", () => {
-        if (isPointerActive()) return;
-        primary();
-      });
-      onCleanup(offClicked);
+      onCleanup(connectSignal(widget, "clicked", () => { if (!isPointerActive()) primary(); }));
     }
   }
   if (secondary) attach(Gdk.BUTTON_SECONDARY, secondary);

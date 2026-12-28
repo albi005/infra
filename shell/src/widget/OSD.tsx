@@ -19,22 +19,14 @@ interface OsdState {
 }
 
 const visibleAtom = Atom.make(false).pipe(Atom.keepAlive);
-const osdAtom = Atom.make<OsdState>({
-  icon: "volume_up",
-  label: "",
-  percent: 0,
-  muted: false,
-}).pipe(Atom.keepAlive);
+const osdAtom = Atom.make<OsdState>({ icon: "volume_up", label: "", percent: 0, muted: false }).pipe(Atom.keepAlive);
 
 let hideTimer: ReturnType<typeof setTimeout> | null = null;
 
 export function showOsd(next: OsdState, durationMs = 1600): void {
   registry.set(osdAtom, next);
   registry.set(visibleAtom, true);
-  if (hideTimer !== null) {
-    clearTimeout(hideTimer);
-    hideTimer = null;
-  }
+  if (hideTimer !== null) clearTimeout(hideTimer);
   hideTimer = setTimeout(() => {
     hideTimer = null;
     registry.set(visibleAtom, false);
@@ -44,10 +36,8 @@ export function showOsd(next: OsdState, durationMs = 1600): void {
 export async function showBrightnessOsd(): Promise<void> {
   const pct = await readBrightnessPercent();
   if (pct === null) return;
-  const icon =
-    pct <= 20 ? "brightness_low" : pct <= 65 ? "brightness_medium" : "brightness_high";
   showOsd({
-    icon,
+    icon: pct <= 20 ? "brightness_low" : pct <= 65 ? "brightness_medium" : "brightness_high",
     label: `${pct}%`,
     percent: pct,
     muted: false,
@@ -58,7 +48,6 @@ const audioOsdKeyAtom = Atom.readable((get) => ({
   pct: Math.round(get(speakerVolumeAtom) * 100),
   muted: get(speakerMutedAtom),
 }));
-
 const micOsdKeyAtom = Atom.readable((get) => ({
   present: get(defaultMicAtom) !== null,
   muted: get(micMutedAtom),
@@ -66,51 +55,29 @@ const micOsdKeyAtom = Atom.readable((get) => ({
 
 export function OSD({ application }: { application: Gtk.Application }) {
   let armed = false;
-  const armTimer = setTimeout(() => {
-    armed = true;
-  }, 1200);
+  const armTimer = setTimeout(() => { armed = true; }, 1200);
   onCleanup(() => clearTimeout(armTimer));
 
   let lastPct: number | null = null;
   let lastMuted: boolean | null = null;
-
   onCleanup(
-    registry.subscribe(
-      audioOsdKeyAtom,
-      ({ pct, muted }) => {
-        if (pct === lastPct && muted === lastMuted) return;
-        lastPct = pct;
-        lastMuted = muted;
-        if (!armed) return;
-        showOsd({
-          icon: volumeIconName(muted, pct),
-          label: muted ? "Muted" : `${pct}%`,
-          percent: Math.min(100, Math.max(0, pct)),
-          muted,
-        });
-      },
-      { immediate: true },
-    ),
+    registry.subscribe(audioOsdKeyAtom, ({ pct, muted }) => {
+      if (pct === lastPct && muted === lastMuted) return;
+      lastPct = pct;
+      lastMuted = muted;
+      if (armed) {
+        showOsd({ icon: volumeIconName(muted, pct), label: muted ? "Muted" : `${pct}%`, percent: Math.min(100, Math.max(0, pct)), muted });
+      }
+    }, { immediate: true }),
   );
 
   let lastMicMuted: boolean | null = null;
-
   onCleanup(
-    registry.subscribe(
-      micOsdKeyAtom,
-      ({ present, muted }) => {
-        if (!present || muted === lastMicMuted) return;
-        lastMicMuted = muted;
-        if (!armed) return;
-        showOsd({
-          icon: muted ? "mic_off" : "mic",
-          label: muted ? "Muted" : "Live",
-          percent: null,
-          muted,
-        });
-      },
-      { immediate: true },
-    ),
+    registry.subscribe(micOsdKeyAtom, ({ present, muted }) => {
+      if (!present || muted === lastMicMuted) return;
+      lastMicMuted = muted;
+      if (armed) showOsd({ icon: muted ? "mic_off" : "mic", label: muted ? "Muted" : "Live", percent: null, muted });
+    }, { immediate: true }),
   );
 
   return (
@@ -127,11 +94,7 @@ export function OSD({ application }: { application: Gtk.Application }) {
       visible={visibleAtom}
       application={application}
     >
-      <box
-        class={(get) => `osd-pill${get(osdAtom).muted ? " muted" : ""}`}
-        spacing={12}
-        valign={Gtk.Align.CENTER}
-      >
+      <box class={(get) => `osd-pill${get(osdAtom).muted ? " muted" : ""}`} spacing={12} valign={Gtk.Align.CENTER}>
         <label class="icon osd-icon" label={(get) => get(osdAtom).icon} />
         <levelbar
           class="osd-bar"
@@ -142,12 +105,7 @@ export function OSD({ application }: { application: Gtk.Application }) {
           valign={Gtk.Align.CENTER}
           widthRequest={140}
         />
-        <label
-          class="osd-label"
-          label={(get) => get(osdAtom).label}
-          widthChars={5}
-          xalign={1}
-        />
+        <label class="osd-label" label={(get) => get(osdAtom).label} widthChars={5} xalign={1} />
       </box>
     </window>
   );

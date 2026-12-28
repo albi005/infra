@@ -30,30 +30,19 @@ import { bindInstantTooltip } from "../ui/tooltip.ts";
 import { notificationState } from "./Notifications.tsx";
 import { toggleQuickMenu } from "./QuickMenu.tsx";
 
+const BATTERY_ICONS = [
+  "battery_0_bar", "battery_1_bar", "battery_2_bar", "battery_3_bar",
+  "battery_4_bar", "battery_5_bar", "battery_6_bar", "battery_full",
+] as const;
+
 function batteryIconName(state: AstalBattery.State, percent: number): string {
-  if (
-    state === AstalBattery.State.CHARGING ||
-    state === AstalBattery.State.FULLY_CHARGED
-  ) {
+  if (state === AstalBattery.State.CHARGING || state === AstalBattery.State.FULLY_CHARGED) {
     return "battery_charging_full";
   }
-  if (percent <= 10) return "battery_0_bar";
-  if (percent <= 25) return "battery_1_bar";
-  if (percent <= 40) return "battery_2_bar";
-  if (percent <= 55) return "battery_3_bar";
-  if (percent <= 70) return "battery_4_bar";
-  if (percent <= 85) return "battery_5_bar";
-  if (percent <= 95) return "battery_6_bar";
-  return "battery_full";
+  return BATTERY_ICONS[Math.min(7, Math.max(0, Math.floor((percent + 4) / 15)))]!;
 }
 
-function MediaLeft({
-  monitorIndex,
-  isMultiMonitor,
-}: {
-  monitorIndex: number;
-  isMultiMonitor: boolean;
-}) {
+function MediaLeft({ monitorIndex, isMultiMonitor }: { monitorIndex: number; isMultiMonitor: boolean }) {
   const showControls = monitorIndex === 0;
   const showLabel = !isMultiMonitor || monitorIndex > 0;
 
@@ -69,9 +58,7 @@ function MediaLeft({
           const title = gobjectAtom(player, "title", (p) => p.getTitle());
 
           const setupLabel = (btn: Gtk.Button) => {
-            const scroll = new Gtk.EventControllerScroll({
-              flags: Gtk.EventControllerScrollFlags.VERTICAL,
-            });
+            const scroll = new Gtk.EventControllerScroll({ flags: Gtk.EventControllerScrollFlags.VERTICAL });
             onCleanup(
               connectSignal(scroll, "scroll", (_dx: number, dy: number) => {
                 if (dy < 0 && player.getCanGoNext()) player.next();
@@ -80,41 +67,23 @@ function MediaLeft({
               }),
             );
             btn.addController(scroll);
-            bindPress(btn, () => {
-              if (player.getCanControl()) player.playPause();
-            });
+            bindPress(btn, () => { if (player.getCanControl()) player.playPause(); });
           };
 
           return (
             <box spacing={0}>
               {showControls && (
                 <box spacing={0}>
-                  <button
-                    class="bar-btn media-btn"
-                    visible={canPrev}
-                    onPress={() => player.previous()}
-                  >
+                  <button class="bar-btn media-btn" visible={canPrev} onPress={() => player.previous()}>
                     <label class="icon media-icon" label="skip_previous" />
                   </button>
-                  <button
-                    class="bar-btn media-btn"
-                    visible={canControl}
-                    onPress={() => player.playPause()}
-                  >
+                  <button class="bar-btn media-btn" visible={canControl} onPress={() => player.playPause()}>
                     <label
                       class="icon media-icon"
-                      label={(get) =>
-                        get(status) === AstalMpris.PlaybackStatus.PLAYING
-                          ? "pause"
-                          : "play_arrow"
-                      }
+                      label={(get) => get(status) === AstalMpris.PlaybackStatus.PLAYING ? "pause" : "play_arrow"}
                     />
                   </button>
-                  <button
-                    class="bar-btn media-btn"
-                    visible={canNext}
-                    onPress={() => player.next()}
-                  >
+                  <button class="bar-btn media-btn" visible={canNext} onPress={() => player.next()}>
                     <label class="icon media-icon" label="skip_next" />
                   </button>
                 </box>
@@ -153,18 +122,14 @@ function MediaLeft({
 }
 
 function Workspaces({ monitorName }: { monitorName: string }) {
-  const monitorWorkspaces = monitorWorkspacesAtom(monitorName);
-
   return (
     <box class="workspaces" spacing={2}>
-      <For each={monitorWorkspaces} key={(ws) => ws.name}>
+      <For each={monitorWorkspacesAtom(monitorName)} key={(ws) => ws.name}>
         {(ws) => (
           <button
             class={(get) => {
-              const isActive = get(activeByMonitorAtom)[monitorName] === ws.name;
-              if (!isActive) return "bar-btn ws-btn";
-              const isFocusedMon = get(focusedMonitorAtom) === monitorName;
-              return `bar-btn ws-btn ${isFocusedMon ? "focused" : "active-unfocused"}`;
+              if (get(activeByMonitorAtom)[monitorName] !== ws.name) return "bar-btn ws-btn";
+              return `bar-btn ws-btn ${get(focusedMonitorAtom) === monitorName ? "focused" : "active-unfocused"}`;
             }}
             onPress={() => focusWorkspace(ws)}
           >
@@ -187,16 +152,8 @@ function TrayButton({ item }: { item: AstalTray.TrayItem }) {
     popover.setParent(btn);
     popover.insertActionGroup("dbusmenu", item.getActionGroup());
 
-    onCleanup(
-      connectSignal(item, "notify::menu-model", () => {
-        popover.setMenuModel(item.getMenuModel());
-      }),
-    );
-    onCleanup(
-      connectSignal(item, "notify::action-group", () => {
-        popover.insertActionGroup("dbusmenu", item.getActionGroup());
-      }),
-    );
+    onCleanup(connectSignal(item, "notify::menu-model", () => popover.setMenuModel(item.getMenuModel())));
+    onCleanup(connectSignal(item, "notify::action-group", () => popover.insertActionGroup("dbusmenu", item.getActionGroup())));
 
     const openMenu = () => {
       if (!item.getMenuModel()) return;
@@ -208,17 +165,11 @@ function TrayButton({ item }: { item: AstalTray.TrayItem }) {
       btn,
       (get) => get(tooltip) || get(title) || null,
       true,
-      () => popover.getVisible(),
+      gobjectAtom(popover, "visible", (p) => p.getVisible()),
     );
 
     bindPress(btn, {
-      primary: () => {
-        if (item.getIsMenu() && item.getMenuModel()) {
-          openMenu();
-        } else {
-          item.activate(0, 0);
-        }
-      },
+      primary: () => (item.getIsMenu() && item.getMenuModel() ? openMenu() : item.activate(0, 0)),
       secondary: openMenu,
     });
 
@@ -228,56 +179,20 @@ function TrayButton({ item }: { item: AstalTray.TrayItem }) {
   return (
     <button ref={setup} class="bar-btn tray-btn">
       <box halign={Gtk.Align.CENTER} valign={Gtk.Align.CENTER}>
-        <image
-          visible={(get) => Boolean(get(gicon))}
-          gicon={gicon}
-          pixelSize={16}
-        />
-        <label
-          class="icon tray-fallback-icon"
-          visible={(get) => !get(gicon)}
-          label="apps"
-        />
+        <image visible={(get) => Boolean(get(gicon))} gicon={gicon} pixelSize={16} />
+        <label class="icon tray-fallback-icon" visible={(get) => !get(gicon)} label="apps" />
       </box>
     </button>
   );
 }
 
-function SysTray() {
-  return (
-    <box
-      class="systray"
-      spacing={0}
-      visible={(get) => get(trayItemsAtom).length > 0}
-    >
-      <For each={trayItemsAtom} key={(item) => item.getItemId()}>
-        {(item) => <TrayButton item={item} />}
-      </For>
-    </box>
-  );
-}
-
 function Volume() {
-  const toggleMute = () => {
-    const speaker = registry.get(defaultSpeakerAtom);
-    if (speaker) speaker.setMute(!speaker.getMute());
-  };
-
-  const setVolume = (next: number) => {
-    const speaker = registry.get(defaultSpeakerAtom);
-    if (speaker) speaker.setVolume(Math.max(0.0, Math.min(1.5, next)));
-  };
-
-  const setupInteractions = (btn: Gtk.Button) => {
-    const scroll = new Gtk.EventControllerScroll({
-      flags: Gtk.EventControllerScrollFlags.VERTICAL,
-    });
+  const setup = (btn: Gtk.Button) => {
+    const scroll = new Gtk.EventControllerScroll({ flags: Gtk.EventControllerScrollFlags.VERTICAL });
     onCleanup(
       connectSignal(scroll, "scroll", (_dx: number, dy: number) => {
         const speaker = registry.get(defaultSpeakerAtom);
-        if (!speaker) return true;
-        const delta = dy < 0 ? 0.05 : -0.05;
-        setVolume(speaker.getVolume() + delta);
+        if (speaker) speaker.setVolume(Math.max(0, Math.min(1.5, speaker.getVolume() + (dy < 0 ? 0.05 : -0.05))));
         return true;
       }),
     );
@@ -291,43 +206,33 @@ function Volume() {
           const barW = root.getWidth();
           const btnW = btn.getWidth();
           if (ok && barW > 0 && btnW > 0) {
-            const centerRight = barW - (bx + btnW / 2);
-            const marginRight = Math.max(10, Math.round(centerRight - 140));
-            registry.set(audioPanelRightAtom, marginRight);
+            registry.set(audioPanelRightAtom, Math.max(10, Math.round(barW - (bx + btnW / 2) - 140)));
           }
         }
         togglePanel("audio");
       },
-      secondary: toggleMute,
+      secondary: () => {
+        const speaker = registry.get(defaultSpeakerAtom);
+        if (speaker) speaker.setMute(!speaker.getMute());
+      },
     });
   };
 
   return (
     <button
-      ref={setupInteractions}
+      ref={setup}
       visible={(get) => get(defaultSpeakerAtom) !== null}
-      class={(get) => {
-        const cls = ["bar-btn", "vol-btn"];
-        if (get(activePanelAtom) === "audio") cls.push("open");
-        if (get(speakerMutedAtom)) cls.push("muted");
-        return cls.join(" ");
-      }}
+      class={(get) =>
+        `bar-btn vol-btn${get(activePanelAtom) === "audio" ? " open" : ""}${get(speakerMutedAtom) ? " muted" : ""}`
+      }
       instantTooltip="Click: audio controls • Right-click: mute • Scroll: volume"
     >
       <box spacing={5}>
         <label
           class="icon vol-icon"
-          label={(get) =>
-            volumeIconName(
-              get(speakerMutedAtom),
-              Math.round(get(speakerVolumeAtom) * 100),
-            )
-          }
+          label={(get) => volumeIconName(get(speakerMutedAtom), Math.round(get(speakerVolumeAtom) * 100))}
         />
-        <label
-          class="bar-text"
-          label={(get) => `${Math.round(get(speakerVolumeAtom) * 100)}%`}
-        />
+        <label class="bar-text" label={(get) => `${Math.round(get(speakerVolumeAtom) * 100)}%`} />
       </box>
     </button>
   );
@@ -338,19 +243,12 @@ function Battery() {
     <box
       class={(get) => {
         const p = get(batteryPercentAtom);
-        return p <= 15
-          ? "bar-item bat-box critical"
-          : p <= 25
-            ? "bar-item bat-box low"
-            : "bar-item bat-box";
+        return `bar-item bat-box${p <= 15 ? " critical" : p <= 25 ? " low" : ""}`;
       }}
       visible={batteryPresentAtom}
       spacing={4}
     >
-      <label
-        class="icon bat-icon"
-        label={(get) => batteryIconName(get(batteryStateAtom), get(batteryPercentAtom))}
-      />
+      <label class="icon bat-icon" label={(get) => batteryIconName(get(batteryStateAtom), get(batteryPercentAtom))} />
       <label class="bar-text" label={(get) => `${get(batteryPercentAtom)}%`} />
     </box>
   );
@@ -358,57 +256,23 @@ function Battery() {
 
 function NotificationBell() {
   const { dnd, count, toggleDnd } = notificationState;
-
   return (
     <button
-      class={(get) => {
-        const cls = ["bar-btn", "bell-btn"];
-        if (get(activePanelAtom) === "notifications") cls.push("open");
-        if (get(dnd)) cls.push("dnd");
-        else if (get(count) > 0) cls.push("unread");
-        return cls.join(" ");
-      }}
-      onPress={{
-        primary: () => togglePanel("notifications"),
-        secondary: toggleDnd,
-      }}
+      class={(get) =>
+        `bar-btn bell-btn${get(activePanelAtom) === "notifications" ? " open" : ""}${
+          get(dnd) ? " dnd" : get(count) > 0 ? " unread" : ""
+        }`
+      }
+      onPress={{ primary: () => togglePanel("notifications"), secondary: toggleDnd }}
       instantTooltip="Notifications (Right-click: DND)"
     >
       <box spacing={4}>
         <label
-          class={(get) =>
-            get(count) > 0 && !get(dnd)
-              ? "icon bell-icon"
-              : "icon icon-outline bell-icon"
-          }
-          label={(get) =>
-            get(dnd)
-              ? "notifications_off"
-              : get(count) > 0
-                ? "notifications_active"
-                : "notifications"
-          }
+          class={(get) => (get(count) > 0 && !get(dnd) ? "icon bell-icon" : "icon icon-outline bell-icon")}
+          label={(get) => (get(dnd) ? "notifications_off" : get(count) > 0 ? "notifications_active" : "notifications")}
         />
-        <label
-          class="bell-count"
-          visible={(get) => get(count) > 0}
-          label={(get) => String(get(count))}
-        />
+        <label class="bell-count" visible={(get) => get(count) > 0} label={(get) => String(get(count))} />
       </box>
-    </button>
-  );
-}
-
-function Clock() {
-  return (
-    <button
-      class={(get) =>
-        `bar-btn clock-btn${get(activePanelAtom) === "quick" ? " open" : ""}`
-      }
-      onPress={toggleQuickMenu}
-      instantTooltip="Calendar, Quick Controls & Power (SUPER+X)"
-    >
-      <label class="bar-text clock-label" label={clockAtom} />
     </button>
   );
 }
@@ -425,12 +289,9 @@ export default function Bar({
   isMultiMonitor: boolean;
 }) {
   const monitorName = monitor.getConnector() || `monitor-${monitorIndex}`;
-
   return (
     <window
-      ref={(win) => {
-        onCleanup(() => win.destroy());
-      }}
+      ref={(win) => onCleanup(() => win.destroy())}
       visible
       name={`bar-${monitorName}`}
       namespace="shell-bar"
@@ -450,11 +311,21 @@ export default function Bar({
           <Workspaces monitorName={monitorName} />
         </box>
         <box slot="end" spacing={0}>
-          <SysTray />
+          <box class="systray" spacing={0} visible={(get) => get(trayItemsAtom).length > 0}>
+            <For each={trayItemsAtom} key={(item) => item.getItemId()}>
+              {(item) => <TrayButton item={item} />}
+            </For>
+          </box>
           <Volume />
           <Battery />
           <NotificationBell />
-          <Clock />
+          <button
+            class={(get) => `bar-btn clock-btn${get(activePanelAtom) === "quick" ? " open" : ""}`}
+            onPress={toggleQuickMenu}
+            instantTooltip="Calendar, Quick Controls & Power (SUPER+X)"
+          >
+            <label class="bar-text clock-label" label={clockAtom} />
+          </button>
         </box>
       </centerbox>
     </window>

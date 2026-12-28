@@ -4,30 +4,17 @@ import { registry } from "../ui/runtime.ts";
 import { RUNTIME_DIR } from "./system.ts";
 
 export const HyprWorkspaceSchema = Schema.Struct({
-  address: Schema.optional(Schema.String),
   id: Schema.optional(Schema.Number),
   name: Schema.String,
   monitor: Schema.String,
-  monitorID: Schema.optional(Schema.Number),
-  windows: Schema.optional(Schema.Number),
 });
-
 export type HyprWorkspace = typeof HyprWorkspaceSchema.Type;
 
-export const HyprMonitorSchema = Schema.Struct({
-  id: Schema.Number,
+const HyprMonitorSchema = Schema.Struct({
   name: Schema.String,
   focused: Schema.optional(Schema.Boolean),
-  activeWorkspace: Schema.optional(
-    Schema.Struct({
-      address: Schema.optional(Schema.String),
-      id: Schema.optional(Schema.Number),
-      name: Schema.String,
-    }),
-  ),
+  activeWorkspace: Schema.optional(Schema.Struct({ name: Schema.String })),
 });
-
-export type HyprMonitor = typeof HyprMonitorSchema.Type;
 
 const decodeWorkspaces = Schema.decodeUnknownEffect(Schema.Array(HyprWorkspaceSchema));
 const decodeMonitors = Schema.decodeUnknownEffect(Schema.Array(HyprMonitorSchema));
@@ -42,21 +29,14 @@ const socket1 = his ? `${RUNTIME_DIR}/hypr/${his}/.socket.sock` : "";
 const socket2 = his ? `${RUNTIME_DIR}/hypr/${his}/.socket2.sock` : "";
 
 const RELEVANT_EVENTS = new Set([
-  "workspace",
-  "workspacev2",
-  "createworkspace",
-  "createworkspacev2",
-  "destroyworkspace",
-  "destroyworkspacev2",
-  "moveworkspace",
-  "moveworkspacev2",
+  "workspace", "workspacev2",
+  "createworkspace", "createworkspacev2",
+  "destroyworkspace", "destroyworkspacev2",
+  "moveworkspace", "moveworkspacev2",
   "renameworkspace",
-  "focusedmon",
-  "focusedmonv2",
-  "monitoradded",
-  "monitoraddedv2",
-  "monitorremoved",
-  "monitorremovedv2",
+  "focusedmon", "focusedmonv2",
+  "monitoradded", "monitoraddedv2",
+  "monitorremoved", "monitorremovedv2",
 ]);
 
 function sortWorkspaces(list: readonly HyprWorkspace[]): HyprWorkspace[] {
@@ -66,8 +46,7 @@ function sortWorkspaces(list: readonly HyprWorkspace[]): HyprWorkspace[] {
       const aNum = /^[0-9]+$/.test(a.name);
       const bNum = /^[0-9]+$/.test(b.name);
       if (aNum && bNum) return Number(a.name) - Number(b.name);
-      if (aNum !== bNum) return aNum ? -1 : 1;
-      return a.name.localeCompare(b.name);
+      return aNum !== bNum ? (aNum ? -1 : 1) : a.name.localeCompare(b.name);
     });
 }
 
@@ -83,6 +62,8 @@ export const socketRequest = Effect.fn("Hyprland.socketRequest")(function* (
       settled = true;
       resume(eff);
     };
+    const fail = (err: unknown) =>
+      finish(Effect.fail(new HyprlandIpcError({ command, message: String(err) })));
 
     void Bun.connect({
       unix: socket1,
@@ -95,37 +76,28 @@ export const socketRequest = Effect.fn("Hyprland.socketRequest")(function* (
           chunks.push(new Uint8Array(data));
         },
         close() {
-          const total = chunks.reduce((sum, c) => sum + c.length, 0);
-          const merged = new Uint8Array(total);
-          let offset = 0;
-          for (const c of chunks) {
-            merged.set(c, offset);
-            offset += c.length;
-          }
-          finish(Effect.succeed(new TextDecoder().decode(merged)));
+          finish(Effect.succeed(Buffer.concat(chunks).toString("utf8")));
         },
-        error(_sock, err) {
-          finish(Effect.fail(new HyprlandIpcError({ command, message: String(err) })));
-        },
-        connectError(_sock, err) {
-          finish(Effect.fail(new HyprlandIpcError({ command, message: String(err) })));
-        },
+        error: (_sock, err) => fail(err),
+        connectError: (_sock, err) => fail(err),
       },
-    }).catch((err) => {
-      finish(Effect.fail(new HyprlandIpcError({ command, message: String(err) })));
-    });
+    }).catch(fail);
   });
 });
 
 export const workspacesAtom = Atom.make<readonly HyprWorkspace[]>([]).pipe(Atom.keepAlive);
-export const activeByMonitorAtom = Atom.make<Readonly<Record<string, string>>>({}).pipe(
-  Atom.keepAlive,
-);
+export const activeByMonitorAtom = Atom.make<Readonly<Record<string, string>>>({}).pipe(Atom.keepAlive);
 export const focusedMonitorAtom = Atom.make<string>("").pipe(Atom.keepAlive);
 
 export const monitorWorkspacesAtom = Atom.family((monitorName: string) =>
   Atom.readable((get) => get(workspacesAtom).filter((w) => w.monitor === monitorName)),
 );
+
+const parseJson = (command: string, raw: string) =>
+  Effect.try({
+    try: () => JSON.parse(raw) as unknown,
+    catch: (e) => new HyprlandIpcError({ command, message: String(e) }),
+  });
 
 const refreshState = Effect.fn("Hyprland.refreshState")(function* () {
   if (!socket1) return;
@@ -133,38 +105,23 @@ const refreshState = Effect.fn("Hyprland.refreshState")(function* () {
     socketRequest("j/workspaces"),
     socketRequest("j/monitors"),
   ]);
-
   if (wsRaw) {
-    const parsed = yield* Effect.try({
-      try: () => JSON.parse(wsRaw) as unknown,
-      catch: (e) => new HyprlandIpcError({ command: "j/workspaces", message: String(e) }),
-    });
-    const decoded = yield* decodeWorkspaces(parsed);
-    registry.set(workspacesAtom, sortWorkspaces(decoded));
+    registry.set(workspacesAtom, sortWorkspaces(yield* decodeWorkspaces(yield* parseJson("j/workspaces", wsRaw))));
   }
-
   if (monRaw) {
-    const parsed = yield* Effect.try({
-      try: () => JSON.parse(monRaw) as unknown,
-      catch: (e) => new HyprlandIpcError({ command: "j/monitors", message: String(e) }),
-    });
-    const decoded = yield* decodeMonitors(parsed);
+    const decoded = yield* decodeMonitors(yield* parseJson("j/monitors", monRaw));
     const active: Record<string, string> = {};
     let focusedMon = "";
     for (const mon of decoded) {
-      if (mon.name && mon.activeWorkspace?.name) {
-        active[mon.name] = mon.activeWorkspace.name;
-      }
-      if (mon.focused && mon.name) {
-        focusedMon = mon.name;
-      }
+      if (mon.name && mon.activeWorkspace?.name) active[mon.name] = mon.activeWorkspace.name;
+      if (mon.focused && mon.name) focusedMon = mon.name;
     }
     registry.set(activeByMonitorAtom, active);
     registry.set(focusedMonitorAtom, focusedMon);
   }
 });
 
-// Serialize & coalesce refreshes so older replies can never overwrite newer state
+// Serialize & coalesce refreshes so older replies never overwrite newer state
 let refreshInFlight = false;
 let refreshQueued = false;
 
@@ -172,7 +129,6 @@ function scheduleRefresh(): void {
   refreshQueued = true;
   if (refreshInFlight) return;
   refreshInFlight = true;
-
   void (async () => {
     try {
       while (refreshQueued) {
@@ -197,49 +153,33 @@ const listenOnce = Effect.fn("Hyprland.listenOnce")(function* () {
     let sockRef: { end(): void } | null = null;
     let cancelled = false;
     let settled = false;
-    const done = (eff: Effect.Effect<void, HyprlandIpcError>) => {
+    const fail = (err: unknown) => {
       if (settled) return;
       settled = true;
-      resume(eff);
+      resume(Effect.fail(new HyprlandIpcError({ command: "socket2", message: String(err) })));
     };
 
     void Bun.connect({
       unix: socket2,
       socket: {
         open(sock) {
-          if (cancelled) {
-            sock.end();
-            return;
-          }
-          sockRef = sock;
+          if (cancelled) sock.end();
+          else sockRef = sock;
         },
         data(_sock, chunk) {
           buffer += decoder.decode(chunk, { stream: true });
-          let nl = buffer.indexOf("\n");
-          while (nl !== -1) {
+          for (let nl = buffer.indexOf("\n"); nl !== -1; nl = buffer.indexOf("\n")) {
             const line = buffer.slice(0, nl);
             buffer = buffer.slice(nl + 1);
             const sep = line.indexOf(">>");
-            const eventName = sep >= 0 ? line.slice(0, sep) : line;
-            if (RELEVANT_EVENTS.has(eventName)) {
-              scheduleRefresh();
-            }
-            nl = buffer.indexOf("\n");
+            if (RELEVANT_EVENTS.has(sep >= 0 ? line.slice(0, sep) : line)) scheduleRefresh();
           }
         },
-        close() {
-          done(Effect.fail(new HyprlandIpcError({ command: "socket2", message: "closed" })));
-        },
-        error(_sock, err) {
-          done(Effect.fail(new HyprlandIpcError({ command: "socket2", message: String(err) })));
-        },
-        connectError(_sock, err) {
-          done(Effect.fail(new HyprlandIpcError({ command: "socket2", message: String(err) })));
-        },
+        close: () => fail("closed"),
+        error: (_sock, err) => fail(err),
+        connectError: (_sock, err) => fail(err),
       },
-    }).catch((err) => {
-      done(Effect.fail(new HyprlandIpcError({ command: "socket2", message: String(err) })));
-    });
+    }).catch(fail);
 
     return Effect.sync(() => {
       cancelled = true;
@@ -254,10 +194,7 @@ let listenerFiber: Fiber.Fiber<void, never> | null = null;
 export function startHyprlandListener(): void {
   if (listenerFiber || !socket2) return;
   listenerFiber = Effect.runFork(
-    listenOnce().pipe(
-      Effect.retry(Schedule.spaced("1 second")),
-      Effect.catch(() => Effect.void),
-    ),
+    listenOnce().pipe(Effect.retry(Schedule.spaced("1 second")), Effect.catch(() => Effect.void)),
   );
 }
 
@@ -268,17 +205,11 @@ export function stopHyprlandListener(): void {
   Effect.runFork(Fiber.interrupt(fiber));
 }
 
-/**
- * Switch workspace using Hyprland 0.57 Lua-safe dispatcher syntax (matches hyprland.lua).
- * Named workspaces (T, M, O, B) have no numeric `id` in Hyprland 0.57 JSON.
- */
 export function focusWorkspace(ws: HyprWorkspace): void {
   const cmd = /^-?[0-9]+$/.test(ws.name)
     ? `dispatch hl.dsp.focus{ workspace = ${ws.id ?? Number(ws.name)} }`
     : `dispatch hl.dsp.focus{ workspace = 'name:${ws.name.replace(/'/g, "")}' }`;
   Effect.runFork(
-    socketRequest(cmd).pipe(
-      Effect.catch((err) => Effect.logError("hyprland focusWorkspace failed", err)),
-    ),
+    socketRequest(cmd).pipe(Effect.catch((err) => Effect.logError("hyprland focusWorkspace failed", err))),
   );
 }

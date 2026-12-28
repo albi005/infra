@@ -9,11 +9,7 @@ import { togglePanel } from "./services/panels.ts";
 import { connectSignal, createRoot, registry } from "./ui/runtime.ts";
 import { AudioMenu } from "./widget/AudioMenu.tsx";
 import Bar from "./widget/Bar.tsx";
-import {
-  NotificationDrawer,
-  NotificationPopups,
-  notificationState,
-} from "./widget/Notifications.tsx";
+import { NotificationDrawer, NotificationPopups, notificationState } from "./widget/Notifications.tsx";
 import { OSD, showBrightnessOsd } from "./widget/OSD.tsx";
 import { QuickMenu, toggleQuickMenu } from "./widget/QuickMenu.tsx";
 
@@ -23,8 +19,7 @@ delete process.env.LD_PRELOAD;
 function listMonitors(display: Gdk.Display): Gdk.Monitor[] {
   const model = display.getMonitors();
   const out: Gdk.Monitor[] = [];
-  const count = model.getNItems();
-  for (let i = 0; i < count; i++) {
+  for (let i = 0; i < model.getNItems(); i++) {
     const item = model.getItem(i);
     if (item instanceof Gdk.Monitor) out.push(item);
   }
@@ -35,17 +30,10 @@ let activeCssProvider: Gtk.CssProvider | null = null;
 
 function applyCssFile(display: Gdk.Display, path: string): boolean {
   try {
-    const css = readFileSync(path, "utf8");
     const provider = new Gtk.CssProvider();
-    provider.loadFromString(css);
-    if (activeCssProvider) {
-      Gtk.StyleContext.removeProviderForDisplay(display, activeCssProvider);
-    }
-    Gtk.StyleContext.addProviderForDisplay(
-      display,
-      provider,
-      Gtk.STYLE_PROVIDER_PRIORITY_USER,
-    );
+    provider.loadFromString(readFileSync(path, "utf8"));
+    if (activeCssProvider) Gtk.StyleContext.removeProviderForDisplay(display, activeCssProvider);
+    Gtk.StyleContext.addProviderForDisplay(display, provider, Gtk.STYLE_PROVIDER_PRIORITY_USER);
     activeCssProvider = provider;
     return true;
   } catch (err) {
@@ -68,7 +56,6 @@ const stopIpc = () => {
 
 onSignal(gtkApp, "activate", () => {
   gtkApp.hold();
-
   const display = Gdk.Display.getDefault();
   if (!display) {
     console.error("Failed to open Wayland display");
@@ -77,21 +64,16 @@ onSignal(gtkApp, "activate", () => {
   }
 
   const settings = Gtk.Settings.getDefault();
-  if (settings) {
-    settings.gtkThemeName = "adw-gtk3-dark";
-  }
-
-  const cssPath = process.env.SHELL_CSS || "";
-  if (cssPath) {
-    applyCssFile(display, cssPath);
-  }
+  if (settings) settings.gtkThemeName = "adw-gtk3-dark";
+  if (process.env.SHELL_CSS) applyCssFile(display, process.env.SHELL_CSS);
 
   startHyprlandListener();
 
   ipc = startIpcServer(async (cmd) => {
     if (cmd.startsWith("reload-css ")) {
-      const nextCss = cmd.slice("reload-css ".length).trim();
-      return applyCssFile(display, nextCss) ? "reloaded css" : "css reload failed";
+      return applyCssFile(display, cmd.slice("reload-css ".length).trim())
+        ? "reloaded css"
+        : "css reload failed";
     }
     switch (cmd) {
       case "ping":
@@ -119,10 +101,8 @@ onSignal(gtkApp, "activate", () => {
     }
   });
 
-  // Mount overlay windows + per-monitor bars (reactively rebuilt on monitor hotplug)
   createRoot((dispose) => {
     disposeRoot = dispose;
-
     NotificationPopups({ application: gtkApp });
     NotificationDrawer({ application: gtkApp });
     QuickMenu({ application: gtkApp });
@@ -134,36 +114,28 @@ onSignal(gtkApp, "activate", () => {
 
     const syncBars = () => {
       const monitors = listMonitors(display);
-      const isMultiMonitor = monitors.length > 1;
       const countChanged = monitors.length !== lastMonitorCount;
       lastMonitorCount = monitors.length;
+      const current = new Set(monitors);
 
-      const currentSet = new Set(monitors);
       for (const [mon, stopBar] of barDisposers) {
-        if (!currentSet.has(mon) || countChanged) {
+        if (!current.has(mon) || countChanged) {
           stopBar();
           barDisposers.delete(mon);
         }
       }
-
-      monitors.forEach((mon, idx) => {
-        if (!barDisposers.has(mon)) {
+      monitors.forEach((monitor, monitorIndex) => {
+        if (!barDisposers.has(monitor)) {
           createRoot((stopBar) => {
-            barDisposers.set(mon, stopBar);
-            Bar({
-              application: gtkApp,
-              monitor: mon,
-              monitorIndex: idx,
-              isMultiMonitor,
-            });
+            barDisposers.set(monitor, stopBar);
+            Bar({ application: gtkApp, monitor, monitorIndex, isMultiMonitor: monitors.length > 1 });
           });
         }
       });
     };
 
     syncBars();
-    const monitorModel = display.getMonitors();
-    const offMonitors = connectSignal(monitorModel, "items-changed", syncBars);
+    const offMonitors = connectSignal(display.getMonitors(), "items-changed", syncBars);
 
     onSignal(gtkApp, "shutdown", () => {
       offMonitors();

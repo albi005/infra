@@ -1,15 +1,14 @@
+import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
-import { bindReactive, connectSignal, onCleanup, type Reactive } from "./runtime.ts";
+import { activePanelAtom } from "../services/panels.ts";
+import { bindReactive, connectSignal, onCleanup, type Reactive, registry } from "./runtime.ts";
 
-/**
- * Attach a 0ms instant hover tooltip using a non-interactive `Gtk.Popover`,
- * bypassing GTK4's hardcoded 500ms native tooltip delay.
- */
+/** Attach a 0ms instant hover tooltip via a non-interactive Gtk.Popover. */
 export function bindInstantTooltip(
   widget: Gtk.Widget,
   value: Reactive<string | null>,
   markup = false,
-  isSuppressed?: () => boolean,
+  extraSuppressed?: Reactive<boolean>,
 ): void {
   const label = new Gtk.Label();
   label.setCssClasses(["instant-tooltip-label"]);
@@ -27,68 +26,76 @@ export function bindInstantTooltip(
 
   let hasContent = false;
   let hovered = false;
+  let extraBlocked = false;
+  let reopenId: number | null = null;
 
-  const suppressed = () =>
-    (widget instanceof Gtk.MenuButton && widget.getActive()) || Boolean(isSuppressed?.());
-
-  const show = () => {
-    if (hasContent && hovered && !suppressed()) {
-      popover.popup();
+  const cancelReopen = () => {
+    if (reopenId !== null) {
+      GLib.sourceRemove(reopenId);
+      reopenId = null;
     }
   };
 
-  const hide = () => {
-    popover.popdown();
+  const suppressed = () => registry.get(activePanelAtom) !== null || extraBlocked;
+
+  const sync = (deferShow = false) => {
+    cancelReopen();
+    if (!hasContent || !hovered || suppressed()) {
+      if (popover.getVisible()) popover.popdown();
+      return;
+    }
+    if (popover.getVisible()) return;
+    if (deferShow) {
+      reopenId = GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () => {
+        reopenId = null;
+        if (hasContent && hovered && !suppressed() && !popover.getVisible()) popover.popup();
+        return GLib.SOURCE_REMOVE;
+      });
+    } else {
+      popover.popup();
+    }
   };
 
   bindReactive(value, (next) => {
     const text = (next ?? "").trim();
     hasContent = text.length > 0;
-    if (!hasContent) {
-      label.setLabel("");
-      hide();
-      return;
-    }
-    if (markup) {
+    if (!hasContent) label.setLabel("");
+    else if (markup) {
       try {
         label.setMarkup(text);
       } catch {
         label.setLabel(text);
       }
-    } else {
-      label.setLabel(text);
-    }
-    if (hovered) show();
+    } else label.setLabel(text);
+    sync();
   });
+
+  onCleanup(registry.subscribe(activePanelAtom, (panel) => sync(panel === null)));
+  if (extraSuppressed !== undefined) {
+    bindReactive(extraSuppressed, (blocked) => {
+      extraBlocked = blocked;
+      sync(!blocked);
+    });
+  }
 
   const motion = new Gtk.EventControllerMotion();
   onCleanup(
     connectSignal(motion, "enter", () => {
       hovered = true;
-      show();
+      sync();
     }),
   );
   onCleanup(
     connectSignal(motion, "leave", () => {
       hovered = false;
-      hide();
+      sync();
     }),
   );
   widget.addController(motion);
 
-  // Hide immediately on any mouse press so tooltips never clash with menus/popovers
-  const press = new Gtk.GestureClick();
-  press.setButton(0);
-  press.setPropagationPhase(Gtk.PropagationPhase.CAPTURE);
-  onCleanup(
-    connectSignal(press, "pressed", () => {
-      hide();
-    }),
-  );
-  widget.addController(press);
-
   onCleanup(() => {
-    hide();
+    cancelReopen();
+    if (popover.getVisible()) popover.popdown();
     popover.unparent();
   });
 }

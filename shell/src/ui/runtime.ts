@@ -3,77 +3,54 @@ import * as Gtk from "@gtkx/gi/gtk";
 import { offSignal, onSignal } from "@gtkx/runtime";
 import { Atom, AtomRegistry } from "effect/reactivity";
 
-/** Shared AtomRegistry for the entire desktop shell. */
 export const registry = AtomRegistry.make();
-
-/** Any static value, Effect Atom, or inline derived `(get) => T` computation. */
 export type Reactive<T> = T | Atom.Atom<T> | ((get: Atom.AtomContext) => T);
 
-// ---------------------------------------------------------------------------
-// Disposal owner scopes (Solid/Gnim-style)
-// ---------------------------------------------------------------------------
-
-interface Owner {
-  readonly cleanups: Array<() => void>;
-}
-
-let currentOwner: Owner | null = null;
+let currentCleanups: Array<() => void> | null = null;
 
 export function createRoot<T>(fn: (dispose: () => void) => T): T {
-  const owner: Owner = { cleanups: [] };
-  const prev = currentOwner;
-  currentOwner = owner;
+  const cleanups: Array<() => void> = [];
+  const prev = currentCleanups;
+  currentCleanups = cleanups;
   let disposed = false;
 
   const dispose = () => {
     if (disposed) return;
     disposed = true;
-    for (let i = owner.cleanups.length - 1; i >= 0; i--) {
+    for (let i = cleanups.length - 1; i >= 0; i--) {
       try {
-        owner.cleanups[i]!();
+        cleanups[i]!();
       } catch (err) {
         console.error("cleanup failed:", err);
       }
     }
-    owner.cleanups.length = 0;
+    cleanups.length = 0;
   };
 
   try {
     return fn(dispose);
   } finally {
-    currentOwner = prev;
+    currentCleanups = prev;
   }
 }
 
 export function onCleanup(fn: () => void): void {
-  if (currentOwner) {
-    currentOwner.cleanups.push(fn);
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Atom / GObject reactive helpers
-// ---------------------------------------------------------------------------
-
-export function toAtom<T>(value: Reactive<T>): Atom.Atom<T> | null {
-  if (Atom.isAtom(value)) return value;
-  if (typeof value === "function") {
-    return Atom.readable(value as (get: Atom.AtomContext) => T);
-  }
-  return null;
+  currentCleanups?.push(fn);
 }
 
 export function bindReactive<T>(value: Reactive<T>, apply: (next: T) => void): void {
-  const atom = toAtom(value);
+  const atom = Atom.isAtom(value)
+    ? value
+    : typeof value === "function"
+      ? Atom.readable(value as (get: Atom.AtomContext) => T)
+      : null;
   if (!atom) {
     apply(value as T);
     return;
   }
-  const unsub = registry.subscribe(atom, apply, { immediate: true });
-  onCleanup(unsub);
+  onCleanup(registry.subscribe(atom, apply, { immediate: true }));
 }
 
-/** Connect a GObject signal and return a disposer (`offSignal`). */
 export function connectSignal(
   instance: object,
   signal: string,
@@ -85,11 +62,7 @@ export function connectSignal(
 
 const gobjectAtomCache = new WeakMap<object, Map<string, Atom.Atom<unknown>>>();
 
-/**
- * Wrap a GObject property as a cached Effect Atom.
- * Connects `notify::<prop>` lazily when read and disconnects automatically via
- * `get.addFinalizer` once no subscriber remains.
- */
+/** Wrap a GObject property as a lazily connected, auto-cleaned Effect Atom. */
 export function gobjectAtom<O extends GObject.Object, A>(
   obj: O,
   prop: string,
@@ -103,20 +76,13 @@ export function gobjectAtom<O extends GObject.Object, A>(
   let atom = byProp.get(prop);
   if (!atom) {
     atom = Atom.readable((get) => {
-      const off = connectSignal(obj, `notify::${prop}`, () => {
-        get.setSelf(read(obj));
-      });
-      get.addFinalizer(off);
+      get.addFinalizer(connectSignal(obj, `notify::${prop}`, () => get.setSelf(read(obj))));
       return read(obj);
     });
     byProp.set(prop, atom);
   }
   return atom as Atom.Atom<A>;
 }
-
-// ---------------------------------------------------------------------------
-// Dynamic GTK container mounts (<Show>, <For>)
-// ---------------------------------------------------------------------------
 
 export const DYNAMIC_MOUNT = Symbol("gtk.dynamic-mount");
 
@@ -125,9 +91,8 @@ export interface DynamicMount {
   mount(parent: Gtk.Box): void;
 }
 
-export function isDynamicMount(value: unknown): value is DynamicMount {
-  return typeof value === "object" && value !== null && DYNAMIC_MOUNT in value;
-}
+export const isDynamicMount = (value: unknown): value is DynamicMount =>
+  typeof value === "object" && value !== null && DYNAMIC_MOUNT in value;
 
 export function Show<T>(props: {
   when: Reactive<T | null | undefined | false>;
@@ -141,23 +106,21 @@ export function Show<T>(props: {
       anchor.setVisible(false);
       parent.append(anchor);
 
-      let mountedWidget: Gtk.Widget | null = null;
+      let widget: Gtk.Widget | null = null;
       let disposeBranch: (() => void) | null = null;
       let lastKey: unknown = Symbol("init");
 
       const unmount = () => {
-        if (disposeBranch) {
-          disposeBranch();
-          disposeBranch = null;
-        }
-        if (mountedWidget) {
-          parent.remove(mountedWidget);
-          mountedWidget = null;
+        disposeBranch?.();
+        disposeBranch = null;
+        if (widget) {
+          parent.remove(widget);
+          widget = null;
         }
       };
 
-      const render = (val: T | null | undefined | false) => {
-        const key = val ? val : false;
+      bindReactive(props.when, (val) => {
+        const key = val || false;
         if (Object.is(key, lastKey)) return;
         lastKey = key;
         unmount();
@@ -166,14 +129,12 @@ export function Show<T>(props: {
           disposeBranch = dispose;
           return val ? props.children(val as NonNullable<T>) : (props.fallback?.() ?? null);
         });
-
         if (next && !isDynamicMount(next)) {
           parent.insertChildAfter(next, anchor);
-          mountedWidget = next;
+          widget = next;
         }
-      };
+      });
 
-      bindReactive(props.when, render);
       onCleanup(() => {
         unmount();
         parent.remove(anchor);
@@ -194,34 +155,19 @@ export function For<T, K = T>(props: {
       anchor.setVisible(false);
       parent.append(anchor);
 
-      interface Entry {
-        widget: Gtk.Widget;
-        dispose: () => void;
-      }
+      const entries = new Map<K, { widget: Gtk.Widget; dispose: () => void }>();
 
-      const entries = new Map<K, Entry>();
-
-      const clearAll = () => {
-        for (const entry of entries.values()) {
-          entry.dispose();
-          parent.remove(entry.widget);
-        }
-        entries.clear();
-      };
-
-      const reconcile = (items: readonly T[]) => {
+      bindReactive(props.each, (items) => {
         const nextKeys = new Set<K>();
         const ordered: Array<{ key: K; item: T; index: number }> = [];
-
         for (let i = 0; i < items.length; i++) {
           const item = items[i]!;
-          const k = props.key ? props.key(item, i) : (item as unknown as K);
-          if (nextKeys.has(k)) continue;
-          nextKeys.add(k);
-          ordered.push({ key: k, item, index: i });
+          const key = props.key ? props.key(item, i) : (item as unknown as K);
+          if (nextKeys.has(key)) continue;
+          nextKeys.add(key);
+          ordered.push({ key, item, index: i });
         }
 
-        // Remove items no longer present
         for (const [k, entry] of entries) {
           if (!nextKeys.has(k)) {
             entry.dispose();
@@ -230,14 +176,13 @@ export function For<T, K = T>(props: {
           }
         }
 
-        // Insert new items and maintain order after anchor
         let prev: Gtk.Widget = anchor;
         for (const { key, item, index } of ordered) {
           let entry = entries.get(key);
           if (!entry) {
             let disposeItem = () => {};
-            const el = createRoot((dispose) => {
-              disposeItem = dispose;
+            const el = createRoot((d) => {
+              disposeItem = d;
               return props.children(item, index);
             });
             if (isDynamicMount(el)) continue;
@@ -249,11 +194,14 @@ export function For<T, K = T>(props: {
           }
           prev = entry.widget;
         }
-      };
+      });
 
-      bindReactive(props.each, reconcile);
       onCleanup(() => {
-        clearAll();
+        for (const entry of entries.values()) {
+          entry.dispose();
+          parent.remove(entry.widget);
+        }
+        entries.clear();
         parent.remove(anchor);
       });
     },

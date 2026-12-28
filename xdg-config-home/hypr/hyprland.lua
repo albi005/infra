@@ -351,46 +351,25 @@ hl.bind('SUPER + SHIFT + M', hl.dsp.window.move{ workspace = 'name:M' })
 hl.bind('SUPER + SHIFT + O', hl.dsp.window.move{ workspace = 'name:O' })
 hl.bind('SUPER + SHIFT + B', hl.dsp.window.move{ workspace = 'name:B' })
 
--- Cycle workspaces in visual bar order across monitors (left-to-right by x/y,
--- numeric ascending then alphabetical within each monitor), wrapping around.
+-- Cycle workspaces in visual bar order across monitors (wrapping around)
 local function cycle_workspace(delta)
     local cur = hl.get_active_workspace()
     local list = {}
     for _, ws in ipairs(hl.get_workspaces()) do
-        if not ws.special and ws.name and ws.name ~= '' and ws.monitor then
-            list[#list + 1] = ws
-        end
+        if not ws.special and ws.monitor then list[#list + 1] = ws end
     end
     if #list < 2 then return end
-
     table.sort(list, function(a, b)
-        local ma, mb = a.monitor, b.monitor
-        if ma.x ~= mb.x then return ma.x < mb.x end
-        if ma.y ~= mb.y then return ma.y < mb.y end
-        if ma.name ~= mb.name then return ma.name < mb.name end
-        local a_num = a.name:match('^%d+$') ~= nil
-        local b_num = b.name:match('^%d+$') ~= nil
-        if a_num and b_num then return tonumber(a.name) < tonumber(b.name) end
-        if a_num ~= b_num then return a_num end
-        return a.name < b.name
+        if a.monitor.x ~= b.monitor.x then return a.monitor.x < b.monitor.x end
+        local an, bn = tonumber(a.name), tonumber(b.name)
+        if an and bn then return an < bn end
+        return an ~= nil or (bn == nil and a.name < b.name)
     end)
-
     local idx = 1
-    if cur then
-        for i, ws in ipairs(list) do
-            if ws.name == cur.name then
-                idx = i
-                break
-            end
-        end
-    end
-
-    local target = list[((idx - 1 + delta) % #list) + 1]
-    local ref = target.name:match('^%-?%d+$') and (target.id or tonumber(target.name)) or ('name:' .. target.name)
-    hl.dispatch(hl.dsp.focus{ workspace = ref })
+    for i, ws in ipairs(list) do if cur and ws.name == cur.name then idx = i break end end
+    hl.dispatch(hl.dsp.focus{ workspace = list[((idx - 1 + delta) % #list) + 1].addressable_name })
 end
 
--- Scroll through existing workspaces with mainMod + scroll (up = right/next, wraps across monitors)
 hl.bind('SUPER + mouse_up', function() cycle_workspace(1) end)
 hl.bind('SUPER + mouse_down', function() cycle_workspace(-1) end)
 

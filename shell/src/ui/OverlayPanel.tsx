@@ -8,28 +8,15 @@ const BAR_HEIGHT_PX = 27;
 const CLOSE_DISTANCE_PX = 160;
 const FAR_DRIFT_CLOSE_PX = 120;
 
-function distanceToCard(
-  backdrop: Gtk.Widget,
-  card: Gtk.Widget,
-  x: number,
-  y: number,
-): number | null {
+function distanceToCard(backdrop: Gtk.Widget, card: Gtk.Widget, x: number, y: number): number | null {
   const [ok, rx, ry] = card.translateCoordinates(backdrop, 0, 0);
   const rw = card.getWidth();
   const rh = card.getHeight();
   if (!ok || rw <= 0 || rh <= 0) return null;
-  const dx = Math.max(rx - x, 0, x - (rx + rw));
-  const dy = Math.max(ry - y, 0, y - (ry + rh));
-  return Math.hypot(dx, dy);
+  return Math.hypot(Math.max(rx - x, 0, x - (rx + rw)), Math.max(ry - y, 0, y - (ry + rh)));
 }
 
-/**
- * Fullscreen transparent OVERLAY layer-shell popup wrapper.
- * - Clicks outside the card close the popup and swallow/cancel the click.
- * - Moving the cursor more than CLOSE_DISTANCE_PX away from the card closes it
- *   (with keyboard-open protection so moving toward the card doesn't dismiss it).
- * - Escape / close-request close cleanly and stay in sync with `activePanelAtom`.
- */
+/** Fullscreen below-bar OVERLAY popup: click-away cancels click, cursor drift closes cleanly. */
 export function OverlayPanel(props: {
   readonly panel: Exclude<ActivePanel, null>;
   readonly name: string;
@@ -55,23 +42,21 @@ export function OverlayPanel(props: {
 
   onCleanup(
     registry.subscribe(activePanelAtom, (active) => {
-      if (active === props.panel) {
-        armed = false;
-        initialFarDist = null;
-        draggingInside = false;
-        lastY = Number.POSITIVE_INFINITY;
-        lastDist = Number.POSITIVE_INFINITY;
-      }
+      if (active !== props.panel) return;
+      armed = false;
+      initialFarDist = null;
+      draggingInside = false;
+      lastY = Number.POSITIVE_INFINITY;
+      lastDist = Number.POSITIVE_INFINITY;
     }),
   );
 
   const setupBackdrop = (backdrop: Gtk.Box) => {
-    // Any mouse press outside the card cancels the click and closes the popup
     const click = new Gtk.GestureClick();
     click.setButton(0);
     click.setPropagationPhase(Gtk.PropagationPhase.CAPTURE);
     onCleanup(
-      connectSignal(click, "pressed", (_nPress: number, x: number, y: number) => {
+      connectSignal(click, "pressed", (_n: number, x: number, y: number) => {
         if (!isOpen() || !cardRef) return;
         const dist = distanceToCard(backdrop, cardRef, x, y);
         if (dist !== null && dist > 0) {
@@ -82,14 +67,9 @@ export function OverlayPanel(props: {
         }
       }),
     );
-    onCleanup(
-      connectSignal(click, "end", () => {
-        draggingInside = false;
-      }),
-    );
+    onCleanup(connectSignal(click, "end", () => { draggingInside = false; }));
     backdrop.addController(click);
 
-    // Close when cursor moves sufficiently far away from the card (or leaves to another monitor)
     const motion = new Gtk.EventControllerMotion();
     onCleanup(
       connectSignal(motion, "motion", (x: number, y: number) => {
@@ -114,7 +94,6 @@ export function OverlayPanel(props: {
     onCleanup(
       connectSignal(motion, "leave", () => {
         if (!isOpen() || !armed || draggingInside) return;
-        // Moving straight up onto the top bar near the popup shouldn't close it before clicking another bar button
         if (lastY < 24 && lastDist <= CLOSE_DISTANCE_PX) return;
         handleClose();
       }),
@@ -125,9 +104,7 @@ export function OverlayPanel(props: {
   const setupCardSlot = (slot: Gtk.Box) => {
     cardRef = slot;
     slot.setMarginTop(Math.max(0, (props.marginTop ?? 35) - BAR_HEIGHT_PX));
-    bindReactive(props.marginRight ?? 10, (right) => {
-      slot.setMarginEnd(right);
-    });
+    bindReactive(props.marginRight ?? 10, (right) => slot.setMarginEnd(right));
   };
 
   return (
@@ -146,13 +123,7 @@ export function OverlayPanel(props: {
       application={props.application}
     >
       <box ref={setupBackdrop} class="overlay-backdrop" hexpand vexpand>
-        <box
-          ref={setupCardSlot}
-          halign={Gtk.Align.END}
-          valign={Gtk.Align.START}
-          hexpand
-          vexpand={false}
-        >
+        <box ref={setupCardSlot} halign={Gtk.Align.END} valign={Gtk.Align.START} hexpand vexpand={false}>
           {props.children}
         </box>
       </box>

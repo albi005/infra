@@ -16,91 +16,46 @@ import { For, gobjectAtom, registry } from "../ui/runtime.ts";
 
 export function AudioMenu({ application }: { application: Gtk.Application }) {
   const toggleMute = () => {
-    const speaker = registry.get(defaultSpeakerAtom);
-    if (speaker) speaker.setMute(!speaker.getMute());
+    const s = registry.get(defaultSpeakerAtom);
+    if (s) s.setMute(!s.getMute());
   };
-
   const setVolume = (next: number) => {
-    const speaker = registry.get(defaultSpeakerAtom);
-    if (speaker) speaker.setVolume(Math.max(0.0, Math.min(1.5, next)));
+    const s = registry.get(defaultSpeakerAtom);
+    if (s) s.setVolume(Math.max(0, Math.min(1.5, next)));
   };
-
   const toggleMicMute = () => {
-    const mic = registry.get(defaultMicAtom);
-    if (mic) mic.setMute(!mic.getMute());
+    const m = registry.get(defaultMicAtom);
+    if (m) m.setMute(!m.getMute());
   };
 
   return (
-    <OverlayPanel
-      panel="audio"
-      name="shell-audio-menu"
-      application={application}
-      marginRight={audioPanelRightAtom}
-    >
-      <box
-        class="drawer-card audio-popover-box"
-        orientation={Gtk.Orientation.VERTICAL}
-        spacing={10}
-        widthRequest={280}
-      >
+    <OverlayPanel panel="audio" name="shell-audio-menu" application={application} marginRight={audioPanelRightAtom}>
+      <box class="drawer-card audio-popover-box" orientation={Gtk.Orientation.VERTICAL} spacing={10} widthRequest={280}>
         <box spacing={8} valign={Gtk.Align.CENTER}>
           <button
-            class={(get) =>
-              `audio-mute-btn${get(speakerMutedAtom) ? " muted" : ""}`
-            }
+            class={(get) => `audio-mute-btn${get(speakerMutedAtom) ? " muted" : ""}`}
             onPress={toggleMute}
             tooltipText="Toggle mute"
           >
             <label
               class="icon audio-pop-icon"
-              label={(get) =>
-                volumeIconName(
-                  get(speakerMutedAtom),
-                  Math.round(get(speakerVolumeAtom) * 100),
-                )
-              }
+              label={(get) => volumeIconName(get(speakerMutedAtom), Math.round(get(speakerVolumeAtom) * 100))}
             />
           </button>
-          <scale
-            class="audio-slider"
-            hexpand
-            min={0}
-            max={1.5}
-            value={speakerVolumeAtom}
-            onChangeValue={setVolume}
-          />
-          <label
-            class="audio-pct"
-            label={(get) => `${Math.round(get(speakerVolumeAtom) * 100)}%`}
-            widthChars={4}
-            xalign={1}
-          />
+          <scale class="audio-slider" hexpand min={0} max={1.5} value={speakerVolumeAtom} onChangeValue={setVolume} />
+          <label class="audio-pct" label={(get) => `${Math.round(get(speakerVolumeAtom) * 100)}%`} widthChars={4} xalign={1} />
         </box>
 
-        <box
-          orientation={Gtk.Orientation.VERTICAL}
-          spacing={4}
-          visible={(get) => get(speakersAtom).length > 1}
-        >
-          <label
-            class="audio-section-title"
-            label="Output"
-            halign={Gtk.Align.START}
-          />
+        <box orientation={Gtk.Orientation.VERTICAL} spacing={4} visible={(get) => get(speakersAtom).length > 1}>
+          <label class="audio-section-title" label="Output" halign={Gtk.Align.START} />
           <For each={speakersAtom} key={(sink) => sink.getId()}>
             {(sink) => {
               const isDef = gobjectAtom(sink, "is-default", (s) => s.getIsDefault());
               const desc = gobjectAtom(sink, "description", (s) => s.getDescription());
               return (
-                <button
-                  class={(get) => `audio-sink-btn${get(isDef) ? " active" : ""}`}
-                  onPress={() => sink.setIsDefault(true)}
-                >
+                <button class={(get) => `audio-sink-btn${get(isDef) ? " active" : ""}`} onPress={() => sink.setIsDefault(true)}>
                   <box spacing={6}>
-                    <label
-                      class="icon audio-sink-check"
-                      label={(get) => (get(isDef) ? "check" : "speaker")}
-                    />
+                    <label class="icon audio-sink-check" label={(get) => (get(isDef) ? "check" : "speaker")} />
                     <label
                       label={(get) => get(desc) || sink.getName() || "Speaker"}
                       halign={Gtk.Align.START}
@@ -121,13 +76,8 @@ export function AudioMenu({ application }: { application: Gtk.Application }) {
             onPress={toggleMicMute}
           >
             <box spacing={5} halign={Gtk.Align.CENTER}>
-              <label
-                class="icon audio-footer-icon"
-                label={(get) => (get(micMutedAtom) ? "mic_off" : "mic")}
-              />
-              <label
-                label={(get) => (get(micMutedAtom) ? "Mic Muted" : "Mic Live")}
-              />
+              <label class="icon audio-footer-icon" label={(get) => (get(micMutedAtom) ? "mic_off" : "mic")} />
+              <label label={(get) => (get(micMutedAtom) ? "Mic Muted" : "Mic Live")} />
             </box>
           </button>
           <button

@@ -2,21 +2,19 @@ import { unlinkSync } from "node:fs";
 import { RUNTIME_DIR } from "./system.ts";
 
 export const SOCKET_PATH = `${RUNTIME_DIR}/desktop-shell.sock`;
-
 export interface IpcServer {
   stop(): void;
 }
 
-/**
- * Line-oriented Unix domain socket server used by `desktop-shell-ctl` and `bun dev`.
- */
-export function startIpcServer(handler: (cmd: string) => string | Promise<string>): IpcServer {
+const safeUnlink = (path: string) => {
   try {
-    unlinkSync(SOCKET_PATH);
-  } catch {
-    // Ignore when socket does not exist
-  }
+    unlinkSync(path);
+  } catch {}
+};
 
+/** Line-oriented Unix domain socket server for `desktop-shell-ctl` and `bun dev`. */
+export function startIpcServer(handler: (cmd: string) => string | Promise<string>): IpcServer {
+  safeUnlink(SOCKET_PATH);
   const buffers = new WeakMap<object, string>();
 
   const listener = Bun.listen({
@@ -28,13 +26,9 @@ export function startIpcServer(handler: (cmd: string) => string | Promise<string
       data(sock, chunk) {
         const next = (buffers.get(sock) ?? "") + new TextDecoder().decode(chunk);
         const nl = next.indexOf("\n");
-        if (nl === -1) {
-          buffers.set(sock, next);
-          return;
-        }
+        if (nl === -1) return void buffers.set(sock, next);
         const cmd = next.slice(0, nl).trim();
         buffers.delete(sock);
-
         void (async () => {
           let reply = "ok";
           try {
@@ -45,9 +39,7 @@ export function startIpcServer(handler: (cmd: string) => string | Promise<string
           try {
             sock.write(`${reply}\n`);
             sock.end();
-          } catch {
-            // Client already disconnected
-          }
+          } catch {}
         })();
       },
       close(sock) {
@@ -62,11 +54,7 @@ export function startIpcServer(handler: (cmd: string) => string | Promise<string
   return {
     stop() {
       listener.stop(true);
-      try {
-        unlinkSync(SOCKET_PATH);
-      } catch {
-        // Ignore cleanup errors
-      }
+      safeUnlink(SOCKET_PATH);
     },
   };
 }
