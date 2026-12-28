@@ -202,7 +202,7 @@ in
     description = "Periodic Migadu <-> Stalwart IMAP sync";
     wantedBy = [ "timers.target" ];
     timerConfig = {
-      OnBootSec = "1m";
+      OnActiveSec = "30s";
       OnUnitActiveSec = "3m";
       Unit = "mbsync.service";
     };
