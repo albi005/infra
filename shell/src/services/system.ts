@@ -46,6 +46,7 @@ export const clockAtom = Atom.readable((get) => {
 });
 
 // Night Light & Brightness
+const NIGHTLIGHT_STEPS = ["off", "4800K", "3800K", "2800K"] as const;
 export const nightlightStatusAtom = Atom.make("off").pipe(Atom.keepAlive);
 
 export async function refreshNightlight(): Promise<void> {
@@ -56,15 +57,44 @@ export async function refreshNightlight(): Promise<void> {
   }
 }
 
-async function runNightlight(action: "toggle" | "cycle"): Promise<void> {
-  try {
-    await execCommand(["nightlight", action]);
-  } catch {}
-  await refreshNightlight();
+let nlRunning = false;
+let nlPending: readonly string[] | null = null;
+
+function enqueueNightlight(argv: readonly string[]): void {
+  nlPending = argv;
+  if (nlRunning) return;
+  nlRunning = true;
+  void (async () => {
+    try {
+      while (nlPending) {
+        const cmd = nlPending;
+        nlPending = null;
+        try {
+          await execCommand(["nightlight", ...cmd]);
+        } catch {}
+      }
+      await refreshNightlight();
+    } finally {
+      nlRunning = false;
+    }
+  })();
 }
 
-export const toggleNightlight = () => runNightlight("toggle");
-export const cycleNightlight = () => runNightlight("cycle");
+export const toggleNightlight = () => enqueueNightlight(["toggle"]);
+
+export function stepNightlight(delta: 1 | -1): void {
+  const cur = registry.get(nightlightStatusAtom);
+  let idx = NIGHTLIGHT_STEPS.indexOf(cur as (typeof NIGHTLIGHT_STEPS)[number]);
+  if (idx === -1) {
+    const k = Number.parseInt(cur, 10);
+    idx = Number.isFinite(k) ? (k > 4300 ? 1 : k > 3300 ? 2 : 3) : 0;
+  }
+  const nextIdx = Math.max(0, Math.min(NIGHTLIGHT_STEPS.length - 1, idx + delta));
+  if (nextIdx === idx) return;
+  const next = NIGHTLIGHT_STEPS[nextIdx]!;
+  registry.set(nightlightStatusAtom, next);
+  enqueueNightlight(next === "off" ? ["off"] : ["set", next.slice(0, -1)]);
+}
 
 export async function readBrightnessPercent(): Promise<number | null> {
   try {

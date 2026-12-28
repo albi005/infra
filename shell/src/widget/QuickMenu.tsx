@@ -3,14 +3,14 @@ import { Atom } from "effect/reactivity";
 import { dndAtom } from "../services/astal.ts";
 import { closePanel, togglePanel } from "../services/panels.ts";
 import {
-  cycleNightlight,
   nightlightStatusAtom,
   refreshNightlight,
   spawnDetached,
+  stepNightlight,
   toggleNightlight,
 } from "../services/system.ts";
 import { OverlayPanel } from "../ui/OverlayPanel.tsx";
-import { registry } from "../ui/runtime.ts";
+import { connectSignal, onCleanup, registry } from "../ui/runtime.ts";
 import { toggleDnd } from "./Notifications.tsx";
 
 const confirmActionAtom = Atom.make<"reboot" | "poweroff" | null>(null).pipe(Atom.keepAlive);
@@ -60,9 +60,19 @@ export function QuickMenu({ application }: { application: Gtk.Application }) {
 
         <box class="quick-grid" spacing={8} homogeneous>
           <button
+            ref={(btn) => {
+              const scroll = new Gtk.EventControllerScroll({ flags: Gtk.EventControllerScrollFlags.VERTICAL });
+              onCleanup(
+                connectSignal(scroll, "scroll", (_dx: number, dy: number) => {
+                  if (dy !== 0) stepNightlight(dy < 0 ? 1 : -1);
+                  return true;
+                }),
+              );
+              btn.addController(scroll);
+            }}
             class={(get) => `quick-tile${get(nightlightStatusAtom) !== "off" ? " active" : ""}`}
-            onPress={{ primary: () => void toggleNightlight(), secondary: () => void cycleNightlight() }}
-            tooltipText="Left-click: toggle • Right-click: cycle temp"
+            onPress={toggleNightlight}
+            tooltipText="Click: toggle • Scroll: temperature"
           >
             <box spacing={6} halign={Gtk.Align.CENTER}>
               <label class="icon quick-tile-icon" label="bedtime" />
