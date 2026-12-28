@@ -151,6 +151,13 @@ hl.layer_rule{
     ignore_alpha = 0,
 }
 hl.layer_rule{
+    name = 'layerrule-shell-tooltip',
+    match = {
+        namespace = 'shell-tooltip',
+    },
+    no_anim = true,
+}
+hl.layer_rule{
     name = 'layerrule-rofi',
     match = {
         namespace = 'rofi',
