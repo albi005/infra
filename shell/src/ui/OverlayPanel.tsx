@@ -112,7 +112,7 @@ export function OverlayPanel(props: {
       name={props.name}
       namespace="shell-notifications"
       class="drawer-window"
-      layer={LayerShell.Layer.OVERLAY}
+      layer={LayerShell.Layer.TOP}
       exclusivity="ignore"
       keyboardMode={LayerShell.KeyboardMode.ON_DEMAND}
       anchors={["top", "bottom", "left", "right"]}
