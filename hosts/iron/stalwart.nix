@@ -148,7 +148,7 @@ in
 
   # Bulwark Webmail (JMAP client for Stalwart) on loopback :10012 for cloudflared.
   virtualisation.oci-containers.containers.bulwark = {
-    image = "ghcr.io/bulwarkmail/webmail:1.25.1";
+    image = "ghcr.io/bulwarkmail/webmail:1.26.2";
     ports = [ "127.0.0.1:10012:3000" ];
     volumes = [ "/var/lib/bulwark:/app/data" ];
     environment = {
