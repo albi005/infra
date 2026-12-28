@@ -82,6 +82,7 @@ in
     ./restic.nix
     # ./neovim.nix
     ./helix.nix
+    ./xdg-config.nix
   ];
 
   programs.nh = {

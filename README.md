@@ -8,9 +8,9 @@ My live NixOS configuration, deployed automatically to all of my machines using 
 - `hosts/` — per-machine entrypoints (`iron`, `netherite`, `redstone`, `slime`, `water`) and `template.nix`
 - `modules/` — shared NixOS & Home Manager modules
 - `pkgs/` — custom Nix packages
-- `xdg-config-home/` — dotfiles symlinked to `~/.config`
+- `xdg-config-home/` — dotfiles deployed to `~/.config` by Nix (`modules/xdg-config.nix`)
 - `scripts/` — standalone reproducible helper scripts
-- `shell/` — Bun + Effect v4 desktop shell (`desktop-shell`) and CLI (`dev init`, `dev update`)
+- `shell/` — Bun + Effect v4 desktop shell (`desktop-shell`) and CLI (`dev config`, `dev init`, `dev update`)
 
 ## Install
 1. [Install NixOS](https://nixos.org/download.html#download-nixos)
@@ -132,6 +132,7 @@ gv select last selection
 ## Notes
 
 - To hack on the desktop shell (`shell/`) with live hot-reload, run `nix develop .#shell` then `cd shell && bun dev`
+- To hack on `xdg-config-home/` dotfiles with live hot-reload, run `dev config dev` (Ctrl+C restores Nix-managed copies); use `dev config status` / `diff` / `pull` / `reset` to inspect or import changes made by external programs in `~/.config`
 - Desktop layers:
   1. Linux (Kernel)
   2. systemd (Init System)
@@ -148,7 +149,7 @@ gv select last selection
 
 ## Deploy
 
-Machines deploy themselves from GitHub via [`comin`](https://github.com/nlewo/comin) (pull-based GitOps). The local checkout lives at `~/src/infra`, with `~/.config` symlinked to `~/src/infra/xdg-config-home` so Hyprland, Helix, etc. hot-reload immediately on `git pull`.
+Machines deploy themselves from GitHub via [`comin`](https://github.com/nlewo/comin) (pull-based GitOps). `xdg-config-home/` dotfiles are deployed as writable Nix-managed copies into `~/.config` with 3-way drift tracking (`modules/xdg-config.nix`), so `comin` updates unmodified dotfiles automatically across all hosts while preserving external app edits for review via `dev config diff` / `dev config pull`.
 
 ### How it works
 

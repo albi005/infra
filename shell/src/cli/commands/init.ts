@@ -55,17 +55,12 @@ export const initCommand = Command.make("init", {
   Command.withHandler(({ editor, hostName, skipEditor, skipRebuild }) =>
     Effect.promise(async () => {
       const repoDirectory = process.env.INFRA_DIR || `${process.env.HOME}/src/infra`;
-      const configDirectory = process.env.XDG_CONFIG_HOME || `${process.env.HOME}/.config`;
       const hostConfigDirectory = `${repoDirectory}/hosts/${hostName}`;
       const hostConfigFile = `${hostConfigDirectory}/configuration.nix`;
 
       await $`mkdir -p ${dirname(repoDirectory)}`;
       await $`rm -rf ${repoDirectory}`;
       await $`git clone --recurse-submodules https://github.com/albi005/infra.git ${repoDirectory}`;
-
-      await $`mkdir -p ${dirname(configDirectory)}`;
-      await $`rm -rf ${configDirectory}`;
-      await $`ln -s ${repoDirectory}/xdg-config-home ${configDirectory}`;
 
       await $`mkdir -p ${hostConfigDirectory}`;
       await $`cp /etc/nixos/hardware-configuration.nix ${hostConfigDirectory}/`;
