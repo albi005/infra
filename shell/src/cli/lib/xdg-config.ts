@@ -9,6 +9,7 @@ import {
   realpathSync,
   renameSync,
   rmdirSync,
+  statSync,
   unlinkSync,
   writeFileSync,
 } from "node:fs";
@@ -60,6 +61,7 @@ export type ConfigEntry = {
   readonly baseHash?: string;
   readonly currentHash?: string;
   readonly executable?: boolean;
+  readonly isDirectory?: boolean;
 };
 
 export type XdgStatusReport = {
@@ -77,10 +79,11 @@ const decodeManifest = Schema.decodeUnknownSync(ManifestSchema);
 const decodeApplied = Schema.decodeUnknownSync(AppliedSchema);
 const decodeDevMode = Schema.decodeUnknownSync(DevModeSchema);
 
-export const getConfigHome = (): string => process.env.XDG_CONFIG_HOME || join(homedir(), ".config");
+export const getConfigHome = (): string =>
+  resolve(process.env.XDG_CONFIG_HOME || join(homedir(), ".config"));
 
 export const getStateDir = (): string =>
-  join(process.env.XDG_STATE_HOME || join(homedir(), ".local", "state"), "xdg-config");
+  join(resolve(process.env.XDG_STATE_HOME || join(homedir(), ".local", "state")), "xdg-config");
 
 export const getNixCurrentDir = (): string => join(getStateDir(), "nix-current");
 
@@ -130,6 +133,23 @@ export const isPidAlive = (pid: number): boolean => {
   }
 };
 
+export const lexistsSync = (filePath: string): boolean => {
+  try {
+    lstatSync(filePath);
+    return true;
+  } catch {
+    return false;
+  }
+};
+
+export const isDirectorySync = (filePath: string): boolean => {
+  try {
+    return statSync(filePath).isDirectory();
+  } catch {
+    return false;
+  }
+};
+
 export const sha256FileSync = (filePath: string): string => {
   const bytes = readFileSync(filePath);
   return new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
@@ -155,7 +175,7 @@ export const atomicWriteBytes = (dst: string, bytes: Uint8Array, executable: boo
 
 export const atomicCopyFile = (src: string, dst: string, executable?: boolean): string => {
   const bytes = readFileSync(src);
-  const execBit = executable ?? Boolean(lstatSync(src).mode & 0o111);
+  const execBit = executable ?? Boolean(statSync(src).mode & 0o111);
   atomicWriteBytes(dst, bytes, execBit);
   return new Bun.CryptoHasher("sha256").update(bytes).digest("hex");
 };
@@ -307,6 +327,18 @@ export const inspectStatus = (): XdgStatusReport => {
       continue;
     }
 
+    if (isDirectorySync(target)) {
+      entries.push({
+        path: rel,
+        status: "modified",
+        desiredHash,
+        baseHash,
+        executable: meta.executable,
+        isDirectory: true,
+      });
+      continue;
+    }
+
     const currentHash = sha256FileSync(target);
     let status: EntryStatus;
     if (currentHash === desiredHash) {
@@ -357,10 +389,17 @@ export const inspectStatus = (): XdgStatusReport => {
   };
 };
 
-export const normalizeRelPath = (input: string, configHome: string): string => {
+export const normalizeRelPath = (input: string, configHome: string, repoXdgDir?: string | null): string => {
   const trimmed = input.trim();
-  if (trimmed.startsWith(`${configHome}/`)) {
-    return trimmed.slice(configHome.length + 1);
+  const normalizedConfigHome = resolve(configHome);
+  if (trimmed.startsWith(`${normalizedConfigHome}/`)) {
+    return trimmed.slice(normalizedConfigHome.length + 1);
+  }
+  if (repoXdgDir) {
+    const normalizedRepoDir = resolve(repoXdgDir);
+    if (trimmed.startsWith(`${normalizedRepoDir}/`)) {
+      return trimmed.slice(normalizedRepoDir.length + 1);
+    }
   }
   return trimmed.replace(/^\.?\//, "").replace(/^xdg-config-home\//, "");
 };

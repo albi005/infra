@@ -40,7 +40,7 @@ let
         rm -f "$out/files/.gitignore"
 
         python3 - "$out" <<'PY'
-        import hashlib, json, os, stat, sys
+        import hashlib, json, os, sys
 
         out_dir = sys.argv[1]
         files_dir = os.path.join(out_dir, "files")
@@ -51,17 +51,13 @@ let
             for name in sorted(filenames):
                 full = os.path.join(root, name)
                 rel = os.path.relpath(full, files_dir).replace(os.sep, "/")
-                st = os.lstat(full)
-                if stat.S_ISLNK(st.st_mode):
-                    digest = hashlib.sha256(os.readlink(full).encode("utf-8")).hexdigest()
-                    executable = False
-                else:
-                    h = hashlib.sha256()
-                    with open(full, "rb") as f:
-                        for chunk in iter(lambda: f.read(65536), b""):
-                            h.update(chunk)
-                    digest = h.hexdigest()
-                    executable = bool(st.st_mode & 0o111)
+                st = os.stat(full)
+                h = hashlib.sha256()
+                with open(full, "rb") as f:
+                    for chunk in iter(lambda: f.read(65536), b""):
+                        h.update(chunk)
+                digest = h.hexdigest()
+                executable = bool(st.st_mode & 0o111)
                 files[rel] = {
                     "sha256": digest,
                     "executable": executable,
@@ -88,6 +84,7 @@ let
       ''
         import ctypes
         import errno
+        import glob
         import json
         import os
         import shutil
@@ -144,6 +141,7 @@ let
             rel_prefix: str,
             tracked_files: set[str],
             tracked_dirs: set[str],
+            moved_entries: list[tuple[str, str]],
         ) -> None:
             with os.scandir(src_dir) as it:
                 for entry in it:
@@ -153,14 +151,48 @@ let
                     if rel == ".gitignore":
                         continue
 
-                    if rel in tracked_files:
-                        shutil.copy2(entry.path, dst_path, follow_symlinks=False)
-                    elif rel in tracked_dirs and entry.is_dir(follow_symlinks=False):
-                        os.makedirs(dst_path, exist_ok=True)
-                        migrate_tree(entry.path, dst_path, rel, tracked_files, tracked_dirs)
-                        shutil.copystat(entry.path, dst_path)
-                    else:
-                        move_entry(entry.path, dst_path)
+                    try:
+                        if rel in tracked_files:
+                            shutil.copy2(entry.path, dst_path, follow_symlinks=False)
+                        elif rel in tracked_dirs and entry.is_dir(follow_symlinks=False):
+                            os.makedirs(dst_path, exist_ok=True)
+                            migrate_tree(
+                                entry.path,
+                                dst_path,
+                                rel,
+                                tracked_files,
+                                tracked_dirs,
+                                moved_entries,
+                            )
+                            shutil.copystat(entry.path, dst_path)
+                        else:
+                            move_entry(entry.path, dst_path)
+                            moved_entries.append((entry.path, dst_path))
+                    except FileNotFoundError:
+                        # Live apps can remove transient files/locks mid-walk; skip vanished entries.
+                        continue
+
+
+        def rollback_moves(moved_entries: list[tuple[str, str]], staging: str) -> bool:
+            ok = True
+            for orig_src, moved_dst in reversed(moved_entries):
+                if not os.path.lexists(moved_dst):
+                    continue
+                try:
+                    os.makedirs(os.path.dirname(orig_src), exist_ok=True)
+                    move_entry(moved_dst, orig_src)
+                except Exception as exc:
+                    print(
+                        f"xdg-config-migrate: rollback failed for {moved_dst} -> {orig_src}: {exc}",
+                        file=sys.stderr,
+                    )
+                    ok = False
+            if ok:
+                try:
+                    shutil.rmtree(staging)
+                except Exception:
+                    pass
+            return ok
 
 
         def atomic_exchange(staging: str, config_home: str) -> None:
@@ -187,7 +219,9 @@ let
 
         def main() -> int:
             home = os.environ["HOME"]
-            config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+            config_home = os.path.normpath(
+                os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+            )
 
             if not os.path.islink(config_home):
                 return 0
@@ -200,6 +234,15 @@ let
             if not os.path.exists(os.path.join(repo_root, ".git")):
                 return 0
 
+            parent = os.path.dirname(os.path.abspath(config_home))
+            existing_staging = sorted(glob.glob(os.path.join(parent, ".config.migrating.*")))
+            if existing_staging:
+                print(
+                    f"xdg-config-migrate: refusing to migrate while previous staging dir(s) exist: {', '.join(existing_staging)}",
+                    file=sys.stderr,
+                )
+                return 1
+
             tracked_files = get_tracked_files(repo_root)
             if not tracked_files:
                 print("xdg-config-migrate: refusing to migrate with empty tracked file set", file=sys.stderr)
@@ -211,19 +254,26 @@ let
                 for i in range(1, len(parts)):
                     tracked_dirs.add("/".join(parts[:i]))
 
-            parent = os.path.dirname(os.path.abspath(config_home))
             staging = tempfile.mkdtemp(prefix=".config.migrating.", dir=parent)
             os.chmod(staging, os.stat(target).st_mode & 0o7777)
 
             print(f"xdg-config-migrate: migrating {config_home} -> real directory (from {target})")
+            moved_entries: list[tuple[str, str]] = []
             try:
-                migrate_tree(target, staging, "", tracked_files, tracked_dirs)
+                migrate_tree(target, staging, "", tracked_files, tracked_dirs, moved_entries)
                 atomic_exchange(staging, config_home)
             except Exception:
-                print(
-                    f"xdg-config-migrate: migration failed; staging directory left at {staging}",
-                    file=sys.stderr,
-                )
+                rolled_back = rollback_moves(moved_entries, staging)
+                if rolled_back:
+                    print(
+                        "xdg-config-migrate: migration failed and was rolled back cleanly",
+                        file=sys.stderr,
+                    )
+                else:
+                    print(
+                        f"xdg-config-migrate: migration failed; partial staging directory left at {staging}",
+                        file=sys.stderr,
+                    )
                 raise
 
             print(f"xdg-config-migrate: migrated {config_home} to a real directory")
@@ -306,6 +356,14 @@ let
             return
         notify_send = shutil.which("notify-send")
         if not notify_send:
+            for candidate in (
+                "/run/current-system/sw/bin/notify-send",
+                os.path.join(os.environ.get("HOME", ""), ".nix-profile/bin/notify-send"),
+            ):
+                if candidate and os.access(candidate, os.X_OK):
+                    notify_send = candidate
+                    break
+        if not notify_send:
             return
         uid = os.getuid()
         bus = f"/run/user/{uid}/bus"
@@ -351,9 +409,11 @@ let
 
     def main() -> int:
         home = os.environ["HOME"]
-        config_home = os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+        config_home = os.path.normpath(
+            os.environ.get("XDG_CONFIG_HOME") or os.path.join(home, ".config")
+        )
         state_dir = os.path.join(
-            os.environ.get("XDG_STATE_HOME") or os.path.join(home, ".local", "state"),
+            os.path.normpath(os.environ.get("XDG_STATE_HOME") or os.path.join(home, ".local", "state")),
             "xdg-config",
         )
         applied_path = os.path.join(state_dir, "applied.json")
@@ -418,7 +478,7 @@ let
                 updated.append(rel)
                 continue
 
-            if os.path.isdir(dst) and not os.path.islink(dst):
+            if os.path.isdir(dst):
                 print(f"xdg-config-sync: skipping {rel} (target is a directory)", file=sys.stderr)
                 new_applied[rel] = {"sha256": base_hash or desired_hash}
                 drifted.append(rel)
@@ -461,7 +521,7 @@ let
                 continue
             dst = os.path.join(config_home, rel)
             base_hash = base_meta.get("sha256")
-            if not os.path.lexists(dst) or (os.path.isdir(dst) and not os.path.islink(dst)):
+            if not os.path.lexists(dst) or os.path.isdir(dst):
                 continue
             if not os.path.islink(dst) and base_hash is not None and sha256_file(dst) == base_hash:
                 os.unlink(dst)
@@ -504,7 +564,7 @@ in
       home.packages = [ xdgConfigSync ];
 
       # Expose the active NixOS generation's desired config bundle to `dev config`.
-      home.file.".local/state/xdg-config/nix-current".source = xdgConfigBundle;
+      xdg.stateFile."xdg-config/nix-current".source = xdgConfigBundle;
 
       # One-time automatic migration off the legacy `~/.config -> ~/src/infra/xdg-config-home` symlink.
       home.activation.migrateXdgConfigHome = lib.hm.dag.entryBefore [ "checkLinkTargets" ] ''
@@ -512,7 +572,7 @@ in
       '';
 
       # Deploy / reconcile writable dotfiles after Home Manager updates `nix-current`.
-      home.activation.syncXdgConfig = lib.hm.dag.entryAfter [ "writeBoundary" ] ''
+      home.activation.syncXdgConfig = lib.hm.dag.entryAfter [ "linkGeneration" ] ''
         run ${xdgConfigSync}/bin/xdg-config-sync
       '';
     };
