@@ -1,12 +1,22 @@
-# Stalwart JMAP server + two-way Migadu IMAP sync on iron.
-# Public JMAP is exposed via cloudflared (`jmap.alb1.hu -> http://127.0.0.1:10011`);
-# no public mail ports (25/465/587/993) are opened on iron.
+# Stalwart 1.x JMAP server + Bulwark Webmail + two-way Migadu IMAP sync on iron.
+# Public endpoints are exposed via cloudflared:
+#   jmap.alb1.hu -> http://127.0.0.1:10011 (Stalwart JMAP + WebUI)
+#   mail.alb1.hu -> http://127.0.0.1:10012 (Bulwark Webmail)
+# No public mail ports (25/465/587/993) are opened on iron.
+#
+# Note: NixOS's `services.stalwart` module is still pinned to 0.15.5; Stalwart 1.x
+# stores all server config in its DataStore (PostgreSQL) with only a minimal
+# `/var/lib/stalwart/config.json` pointer on disk, managed via WebUI or `stalwart-cli`.
 {
   lib,
   pkgs,
+  nixos-unstable,
   ...
 }:
 let
+  stalwartPkg = nixos-unstable.stalwart_1;
+  stalwartCli = nixos-unstable.stalwart-cli;
+
   mbsyncRun = pkgs.writeShellApplication {
     name = "mbsync-run";
     runtimeInputs = [
@@ -30,105 +40,12 @@ in
     ];
   };
 
-  services.stalwart = {
-    enable = true;
-    stateVersion = "26.11";
-    openFirewall = false;
-
-    credentials = {
-      admin_password = "/home/albi/secrets/stalwart-admin-password";
-    };
-
-    settings = {
-      server = {
-        hostname = "jmap.alb1.hu";
-
-        listener = {
-          http = {
-            bind = [ "127.0.0.1:10011" ];
-            protocol = "http";
-            tls.enable = false;
-          };
-
-          # Loopback-only IMAP for local mbsync <-> Migadu two-way sync.
-          imap = {
-            bind = [ "127.0.0.1:1143" ];
-            protocol = "imap";
-            tls.enable = false;
-          };
-        };
-      };
-
-      http = {
-        # Stalwart expression; advertises HTTPS URLs in /.well-known/jmap behind cloudflared.
-        url = "'https://jmap.alb1.hu'";
-        use-x-forwarded = true;
-        # Allow cross-origin JMAP requests from Bulwark Webmail on a separate hostname.
-        permissive-cors = true;
-      };
-
-      imap.auth.allow-plain-text = true;
-
-      # Metadata, FTS, lookups, and internal directory in local PostgreSQL (peer auth over Unix socket);
-      # immutable message blobs on disk so nightly pg_dumpall stays small and restic deduplicates blobs.
-      store = {
-        db = lib.mkForce {
-          type = "postgresql";
-          host = "/run/postgresql";
-          port = 5432;
-          database = "stalwart";
-          user = "stalwart";
-          tls.enable = false;
-        };
-        blobs = {
-          type = "fs";
-          path = "/var/lib/stalwart/blobs";
-          depth = 2;
-        };
-      };
-      storage.blob = "blobs";
-
-      authentication.fallback-admin = {
-        user = "admin";
-        secret = "%{file:/run/credentials/stalwart.service/admin_password}%";
-      };
-
-      # Keep Nix-managed keys local (read-only) so Stalwart never tries to rewrite
-      # /nix/store/...-stalwart.toml; domains, accounts, and Migadu SMTP relay routes
-      # are edited in WebAdmin and persisted in PostgreSQL.
-      config.local-keys = [
-        "store.*"
-        "directory.*"
-        "tracer.*"
-        "!server.blocked-ip.*"
-        "!server.allowed-ip.*"
-        "server.*"
-        "certificate.*"
-        "config.local-keys.*"
-        "authentication.fallback-admin.*"
-        "cluster.*"
-        "storage.*"
-        "resolver.*"
-        "spam-filter.*"
-        "webadmin.*"
-        "http.url"
-        "http.use-x-forwarded"
-        "http.permissive-cors"
-        "imap.auth.allow-plain-text"
-      ];
-    };
+  users.users.stalwart = {
+    group = "stalwart";
+    home = "/var/lib/stalwart";
+    isSystemUser = true;
   };
-
-  systemd.services.stalwart = {
-    after = [ "postgresql.service" ];
-    requires = [ "postgresql.service" ];
-    unitConfig.ConditionPathExists = [
-      "/home/albi/secrets/stalwart-admin-password"
-    ];
-    serviceConfig.ReadWritePaths = [
-      "/run/postgresql"
-    ];
-  };
+  users.groups.stalwart = { };
 
   users.users.mbsync = {
     group = "mbsync";
@@ -137,7 +54,13 @@ in
   };
   users.groups.mbsync = { };
 
+  environment.systemPackages = [
+    stalwartPkg
+    stalwartCli
+  ];
+
   systemd.tmpfiles.rules = [
+    "d /var/lib/stalwart 0750 stalwart stalwart -"
     "d /var/lib/stalwart/blobs 0750 stalwart stalwart -"
     "d /var/lib/mbsync 0700 mbsync mbsync -"
     "d /var/lib/bulwark 0750 1001 0 -"
@@ -149,6 +72,79 @@ in
     "d /var/lib/bulwark/version-check 0750 1001 0 -"
     "d /var/lib/bulwark/license 0750 1001 0 -"
   ];
+
+  systemd.services.stalwart = {
+    description = "Stalwart Server (1.x)";
+    wantedBy = [ "multi-user.target" ];
+    after = [
+      "local-fs.target"
+      "network-online.target"
+      "postgresql.service"
+    ];
+    wants = [ "network-online.target" ];
+    requires = [ "postgresql.service" ];
+
+    environment = {
+      # Keep bootstrap/recovery mode strictly on an untunneled loopback port (never 0.0.0.0:8080 or :10011).
+      STALWART_RECOVERY_MODE_BIND = "127.0.0.1";
+      STALWART_RECOVERY_MODE_PORT = "10099";
+    };
+
+    serviceConfig = {
+      Type = "notify";
+      LimitNOFILE = 65536;
+      KillMode = "process";
+      KillSignal = "SIGINT";
+      Restart = "on-failure";
+      RestartSec = 5;
+      SyslogIdentifier = "stalwart";
+
+      ExecStart = "${lib.getExe stalwartPkg} --config=/var/lib/stalwart/config.json";
+      ExecReload = "${pkgs.coreutils}/bin/kill -HUP $MAINPID";
+
+      User = "stalwart";
+      Group = "stalwart";
+      StateDirectory = "stalwart";
+      CacheDirectory = "stalwart";
+      ReadWritePaths = [
+        "/var/lib/stalwart"
+        "/run/postgresql"
+      ];
+
+      # Hardening (matching upstream stalwart.service, without privileged port caps).
+      UMask = "0077";
+      NoNewPrivileges = true;
+      DeviceAllow = [ "" ];
+      LockPersonality = true;
+      PrivateDevices = true;
+      PrivateTmp = true;
+      ProcSubset = "pid";
+      ProtectClock = true;
+      ProtectControlGroups = true;
+      ProtectHome = true;
+      ProtectHostname = true;
+      ProtectKernelLogs = true;
+      ProtectKernelModules = true;
+      ProtectKernelTunables = true;
+      ProtectProc = "invisible";
+      ProtectSystem = "strict";
+      RestrictAddressFamilies = [
+        "AF_UNIX"
+        "AF_INET"
+        "AF_INET6"
+        "AF_NETLINK"
+      ];
+      RestrictNamespaces = true;
+      RestrictRealtime = true;
+      RestrictSUIDSGID = true;
+      SystemCallArchitectures = "native";
+      SystemCallFilter = [
+        "@system-service"
+        "~@privileged"
+      ];
+      SystemCallErrorNumber = "EPERM";
+    };
+  };
 
   # Bulwark Webmail (JMAP client for Stalwart) on loopback :10012 for cloudflared.
   virtualisation.oci-containers.containers.bulwark = {
@@ -245,7 +241,7 @@ in
   };
 
   services.restic.backups.redstone.paths = [
-    "/var/lib/stalwart/blobs/"
+    "/var/lib/stalwart/"
     "/var/lib/mbsync/"
     "/var/lib/bulwark/"
   ];
