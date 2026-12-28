@@ -1,14 +1,12 @@
-import * as GLib from "@gtkx/gi/glib";
 import * as Gtk from "@gtkx/gi/gtk";
-import { activePanelAtom } from "../services/panels.ts";
-import { bindReactive, connectSignal, onCleanup, type Reactive, registry } from "./runtime.ts";
+import { bindReactive, connectSignal, onCleanup, type Reactive } from "./runtime.ts";
 
 /** Attach a 0ms instant hover tooltip via a non-interactive Gtk.Popover. */
 export function bindInstantTooltip(
   widget: Gtk.Widget,
   value: Reactive<string | null>,
   markup = false,
-  extraSuppressed?: Reactive<boolean>,
+  suppressed?: Reactive<boolean>,
 ): void {
   const label = new Gtk.Label();
   label.setCssClasses(["instant-tooltip-label"]);
@@ -26,33 +24,13 @@ export function bindInstantTooltip(
 
   let hasContent = false;
   let hovered = false;
-  let extraBlocked = false;
-  let reopenId: number | null = null;
+  let blocked = false;
 
-  const cancelReopen = () => {
-    if (reopenId !== null) {
-      GLib.sourceRemove(reopenId);
-      reopenId = null;
-    }
-  };
-
-  const suppressed = () => registry.get(activePanelAtom) !== null || extraBlocked;
-
-  const sync = (deferShow = false) => {
-    cancelReopen();
-    if (!hasContent || !hovered || suppressed()) {
-      if (popover.getVisible()) popover.popdown();
-      return;
-    }
-    if (popover.getVisible()) return;
-    if (deferShow) {
-      reopenId = GLib.idleAdd(GLib.PRIORITY_DEFAULT_IDLE, () => {
-        reopenId = null;
-        if (hasContent && hovered && !suppressed() && !popover.getVisible()) popover.popup();
-        return GLib.SOURCE_REMOVE;
-      });
-    } else {
-      popover.popup();
+  const sync = () => {
+    if (hasContent && hovered && !blocked) {
+      if (!popover.getVisible()) popover.popup();
+    } else if (popover.getVisible()) {
+      popover.popdown();
     }
   };
 
@@ -70,11 +48,10 @@ export function bindInstantTooltip(
     sync();
   });
 
-  onCleanup(registry.subscribe(activePanelAtom, (panel) => sync(panel === null)));
-  if (extraSuppressed !== undefined) {
-    bindReactive(extraSuppressed, (blocked) => {
-      extraBlocked = blocked;
-      sync(!blocked);
+  if (suppressed !== undefined) {
+    bindReactive(suppressed, (next) => {
+      blocked = next;
+      sync();
     });
   }
 
@@ -94,7 +71,6 @@ export function bindInstantTooltip(
   widget.addController(motion);
 
   onCleanup(() => {
-    cancelReopen();
     if (popover.getVisible()) popover.popdown();
     popover.unparent();
   });
