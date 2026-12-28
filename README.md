@@ -10,7 +10,7 @@ My live NixOS configuration, deployed automatically to all of my machines using 
 - `pkgs/` — custom Nix packages
 - `xdg-config-home/` — dotfiles symlinked to `~/.config`
 - `scripts/` — standalone reproducible helper scripts
-- `.dev/` — Bun + Effect CLI (`dev init`, `dev update`)
+- `shell/` — Bun + Effect v4 desktop shell (`desktop-shell`) and CLI (`dev init`, `dev update`)
 
 ## Install
 1. [Install NixOS](https://nixos.org/download.html#download-nixos)
@@ -131,7 +131,7 @@ gv select last selection
 
 ## Notes
 
-- Before editing the `ags` config run `ags init` to set up JavaScript types
+- To hack on the desktop shell (`shell/`) with live hot-reload, run `nix develop .#shell` then `cd shell && bun dev`
 - Desktop layers:
   1. Linux (Kernel)
   2. systemd (Init System)

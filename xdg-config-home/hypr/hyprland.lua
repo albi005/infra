@@ -10,18 +10,21 @@ hl.env('BROWSER', browser)
 -- https://www.electronjs.org/docs/latest/api/environment-variables#electron_ozone_platform_hint-linux
 hl.env('ELECTRON_OZONE_PLATFORM_HINT', 'wayland')
 
---novideo
-hl.env('LIBVA_DRIVER_NAME', 'nvidia')
 hl.env('XDG_SESSION_TYPE', 'wayland')
-hl.env('GBM_BACKEND', 'nvidia-drm')
-hl.env('__GLX_VENDOR_LIBRARY_NAME', 'nvidia')
 hl.env('WLR_NO_HARDWARE_CURSORS', '1')
 
+--novideo (only on hosts with NVIDIA driver loaded)
+local nvidia_proc = io.open('/proc/driver/nvidia/version', 'r')
+if nvidia_proc then
+    nvidia_proc:close()
+    hl.env('LIBVA_DRIVER_NAME', 'nvidia')
+    hl.env('GBM_BACKEND', 'nvidia-drm')
+    hl.env('__GLX_VENDOR_LIBRARY_NAME', 'nvidia')
+end
+
 hl.on('hyprland.start', function()
-    hl.exec_cmd'ags'
     hl.exec_cmd'albert'
-    hl.exec_cmd'hyprpaper'
-    hl.exec_cmd'lxqt-policykit-agent'
+    -- desktop-shell, hyprpaper, hypridle, hyprsunset, and hyprpolkitagent are managed by Home Manager systemd user services
     hl.exec_cmd'wl-paste --watch cliphist store'
 end)
 
@@ -109,46 +112,53 @@ hl.config{
         -- See https://wiki.hyprland.org/Configuring/Master-Layout/ for more
         --new_is_master = true
     },
+    binds = {
+        scroll_event_delay = 0, -- allow rapid Super+scroll workspace switching without cooldown bleed-through
+    },
     misc = {
         force_default_wallpaper = 0, -- select default wallpaper: 0 -> generic, 2 -> uwu
         splash_font_family = 'Cascadia Code',
         focus_on_activate = true,
         initial_workspace_tracking = 1,
         middle_click_paste = false,
+        mouse_move_enables_dpms = true,
+        key_press_enables_dpms = true,
         -- enable_anr_dialog = false # disable app not responding dialog for debugging flutter apps
     },
 }
 
 hl.layer_rule{
-    name = 'layerrule-1',
+    name = 'layerrule-shell-bar',
     match = {
-        namespace = 'waybar',
+        namespace = 'shell-bar',
     },
     blur = true,
 }
 hl.layer_rule{
-    name = 'layerrule-2',
+    name = 'layerrule-shell-notifications',
     match = {
-        namespace = 'bar-0',
+        namespace = 'shell-notifications',
     },
     blur = true,
+    ignore_alpha = 0,
 }
 hl.layer_rule{
-    name = 'layerrule-3',
+    name = 'layerrule-shell-osd',
     match = {
-        namespace = 'bar-1',
+        namespace = 'shell-osd',
     },
     blur = true,
+    ignore_alpha = 0,
 }
 hl.layer_rule{
-    name = 'layerrule-4',
+    name = 'layerrule-shell-tooltip',
     match = {
-        namespace = 'bar-2',
+        namespace = 'shell-tooltip',
     },
-    blur = true,
+    no_anim = true,
 }
 hl.layer_rule{
-    name = 'layerrule-5',
+    name = 'layerrule-rofi',
     match = {
         namespace = 'rofi',
     },
@@ -179,6 +189,14 @@ hl.window_rule{
     },
     decorate = false,
     no_blur = true,
+}
+hl.window_rule{
+    name = 'imgopt',
+    match = {
+        class = '^(imgopt|hu\\.alb1\\.imgopt)$',
+    },
+    float = true,
+    center = true,
 }
 
 -- disable padding for workspaces with a single tiled window
@@ -265,10 +283,19 @@ hl.bind('SUPER + V',
     hl.dsp.exec_cmd'rofi -modi clipboard:~/.config/hypr/cliphist-rofi-img.sh -show clipboard -show-icons')
 hl.bind('SUPER + W', hl.dsp.exec_cmd(browser))
 hl.bind('SUPER + PERIOD', hl.dsp.exec_cmd'wofi-emoji')
-hl.bind('SUPER + A', hl.dsp.exec_cmd'pkill ags; ags')
+hl.bind('SUPER + A', hl.dsp.exec_cmd'systemctl --user restart desktop-shell.service')
+hl.bind('SUPER + D', hl.dsp.exec_cmd'desktop-shell-ctl notifications toggle')
+hl.bind('SUPER + SHIFT + D', hl.dsp.exec_cmd'desktop-shell-ctl notifications toggleDnd')
+hl.bind('SUPER + X', hl.dsp.exec_cmd'desktop-shell-ctl quick toggle')
 hl.bind('SUPER + S', hl.dsp.exec_cmd'jetbrains-toolbox')
 hl.bind('SUPER + SHIFT + C', hl.dsp.exec_cmd'hyprpicker -a')
 hl.bind('SUPER + Z', hl.dsp.exec_cmd'qalculate-qt')
+hl.bind('SUPER + Escape', hl.dsp.exec_cmd'pidof hyprlock || hyprlock')
+hl.bind('XF86ScreenSaver', hl.dsp.exec_cmd'pidof hyprlock || hyprlock')
+hl.bind('SUPER + N', hl.dsp.exec_cmd'nightlight toggle')
+hl.bind('SUPER + SHIFT + N', hl.dsp.exec_cmd'nightlight cycle')
+hl.bind('SUPER + I', hl.dsp.exec_cmd'imgopt')
+hl.bind('SUPER + SHIFT + I', hl.dsp.exec_cmd'imgopt --capture')
 
 hl.bind('SUPER + T', hl.dsp.focus{ workspace = 'name:T' })
 hl.workspace_rule{
@@ -327,11 +354,31 @@ hl.bind('SUPER + SHIFT + 8', hl.dsp.window.move{ workspace = 8 })
 hl.bind('SUPER + SHIFT + 9', hl.dsp.window.move{ workspace = 9 })
 hl.bind('SUPER + SHIFT + 0', hl.dsp.window.move{ workspace = 10 })
 hl.bind('SUPER + SHIFT + T', hl.dsp.window.move{ workspace = 'name:T' })
+hl.bind('SUPER + SHIFT + M', hl.dsp.window.move{ workspace = 'name:M' })
 hl.bind('SUPER + SHIFT + O', hl.dsp.window.move{ workspace = 'name:O' })
+hl.bind('SUPER + SHIFT + B', hl.dsp.window.move{ workspace = 'name:B' })
 
--- Scroll through existing workspaces with mainMod + scroll
-hl.bind('SUPER + mouse_down', hl.dsp.focus{ workspace = 'e+1' })
-hl.bind('SUPER + mouse_up', hl.dsp.focus{ workspace = 'e-1' })
+-- Cycle workspaces in visual bar order across monitors (wrapping around)
+local function cycle_workspace(delta)
+    local cur = hl.get_active_workspace()
+    local list = {}
+    for _, ws in ipairs(hl.get_workspaces()) do
+        if not ws.special and ws.monitor then list[#list + 1] = ws end
+    end
+    if #list < 2 then return end
+    table.sort(list, function(a, b)
+        if a.monitor.x ~= b.monitor.x then return a.monitor.x < b.monitor.x end
+        local an, bn = tonumber(a.name), tonumber(b.name)
+        if an and bn then return an < bn end
+        return an ~= nil or (bn == nil and a.name < b.name)
+    end)
+    local idx = 1
+    for i, ws in ipairs(list) do if cur and ws.name == cur.name then idx = i break end end
+    hl.dispatch(hl.dsp.focus{ workspace = list[((idx - 1 + delta) % #list) + 1].addressable_name })
+end
+
+hl.bind('SUPER + mouse_up', function() cycle_workspace(1) end)
+hl.bind('SUPER + mouse_down', function() cycle_workspace(-1) end)
 
 -- Move/resize windows with mainMod + LMB/RMB and dragging
 hl.bind('SUPER + mouse:272', hl.dsp.window.drag())
@@ -341,7 +388,12 @@ hl.bind('SUPER + mouse:273', hl.dsp.window.resize())
 -- https://www.reddit.com/r/hyprland/comments/1707yb8/comment/k3j8jgn
 -- l -> do stuff even when locked
 -- e -> repeats when key is held
+hl.bind('XF86AudioRaiseVolume', hl.dsp.exec_cmd'wpctl set-volume -l 1.5 @DEFAULT_AUDIO_SINK@ 5%+', { locked = true, repeating = true })
+hl.bind('XF86AudioLowerVolume', hl.dsp.exec_cmd'wpctl set-volume @DEFAULT_AUDIO_SINK@ 5%-', { locked = true, repeating = true })
 hl.bind('XF86AudioMute', hl.dsp.exec_cmd'wpctl set-mute @DEFAULT_AUDIO_SINK@ toggle', { locked = true })
+hl.bind('XF86AudioMicMute', hl.dsp.exec_cmd'wpctl set-mute @DEFAULT_AUDIO_SOURCE@ toggle', { locked = true })
+hl.bind('XF86MonBrightnessUp', hl.dsp.exec_cmd'brightnessctl set 5%+ && desktop-shell-ctl osd brightness', { locked = true, repeating = true })
+hl.bind('XF86MonBrightnessDown', hl.dsp.exec_cmd'brightnessctl set 5%- && desktop-shell-ctl osd brightness', { locked = true, repeating = true })
 hl.bind('XF86AudioPlay', hl.dsp.exec_cmd'playerctl play-pause', { locked = true })
 hl.bind('XF86AudioNext', hl.dsp.exec_cmd'playerctl next', { locked = true })
 hl.bind('XF86AudioPrev', hl.dsp.exec_cmd'playerctl previous', { locked = true })
@@ -356,6 +408,7 @@ hl.env('XDG_SCREENSHOTS_DIR', os.getenv'HOME' .. '/Pictures/Screenshots')
 hl.bind('Print', hl.dsp.exec_cmd'mkdir -p $XDG_SCREENSHOTS_DIR && grimblast copysave')
 hl.bind('SHIFT + Print', hl.dsp.exec_cmd'mkdir -p $XDG_SCREENSHOTS_DIR && grimblast copysave area')
 hl.bind('SUPER + SHIFT + S', hl.dsp.exec_cmd'mkdir -p $XDG_SCREENSHOTS_DIR && grimblast copysave area')
+hl.bind('SUPER + SHIFT + A', hl.dsp.exec_cmd'mkdir -p $XDG_SCREENSHOTS_DIR && geom="$(slurp)" && grim -g "$geom" - | satty --filename -')
 hl.bind('SUPER + CTRL + SHIFT + S', hl.dsp.exec_cmd'mkdir -p $XDG_SCREENSHOTS_DIR && grimblast copysave')
 
 -- to switch between windows in a floating workspace

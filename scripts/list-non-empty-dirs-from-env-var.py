@@ -4,15 +4,21 @@
 import os
 import sys
 
+if len(sys.argv) != 2:
+    print(f"Usage: {sys.argv[0]} <ENV_VAR_NAME>", file=sys.stderr)
+    sys.exit(1)
+
 KEY = sys.argv[1]
-xdg_data_dirs = os.environ.get(KEY)
-if not isinstance(xdg_data_dirs, str): raise TypeError(f"{KEY} is not a string")
+raw = os.environ.get(KEY)
+if raw is None:
+    print(f"{KEY} is not set", file=sys.stderr)
+    sys.exit(1)
 
-xdg_data_dirs = xdg_data_dirs.split(':')
-
-for path in xdg_data_dirs:
+for path in raw.split(":"):
+    if not path:
+        continue
     try:
-        ls = os.listdir(path)
-        if len(ls) > 0:
+        if os.listdir(path):
             print(path)
-    except: pass
+    except OSError:
+        pass

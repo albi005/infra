@@ -5,11 +5,6 @@
     nixos-2611.url = "github:NixOS/nixpkgs/nixos-26.11";
     nixos-unstable.url = "github:NixOS/nixpkgs/nixos-unstable";
 
-    # Still needed for `ags_1`: gjs >= 1.86 / GIRepository 3.0 in 25.11+ breaks
-    # ags_1 at runtime (`Repository.prepend_search_path is not a function`).
-    # Remove once migrated off ags_1 (e.g. to quickshell).
-    nixos-2505.url = "github:NixOS/nixpkgs/nixos-25.05";
-
     # Used only for custom `packages` below (`modelsim`, `quartus-ii-13_1`,
     # `kcl-language-server`); not passed to NixOS hosts.
     nixos-2511.url = "github:NixOS/nixpkgs/nixos-25.11";
@@ -49,6 +44,10 @@
     bootvine.url = "git+https://codeberg.org/wvhulle/bootvine";
     bootvine.inputs.nixpkgs.follows = "nixos-unstable";
 
+    # GTK4 layer-shell & desktop protocol libraries (notifd, mpris, wireplumber, battery, tray)
+    astal.url = "github:aylur/astal";
+    astal.inputs.nixpkgs.follows = "nixos-2611";
+
     # pull-based NixOS GitOps deployment daemon
     comin.url = "github:nlewo/comin";
     comin.inputs.nixpkgs.follows = "nixos-2611";
@@ -76,14 +75,21 @@
         };
       };
 
-      nixos-2505 = import inputs.nixos-2505 {
+      pkgs2511 = import inputs.nixos-2511 {
         inherit system;
         config.allowUnfree = true;
       };
 
-      pkgs2511 = import inputs.nixos-2511 {
+      pkgs2611 = import inputs.nixos-2611 {
         inherit system;
         config.allowUnfree = true;
+      };
+
+      shellPkgs = import ./shell {
+        lib = pkgs2611.lib;
+        pkgs = pkgs2611;
+        inherit nixos-unstable;
+        astalPkgs = inputs.astal.packages.${system};
       };
 
       mkHost =
@@ -91,7 +97,7 @@
         inputs.nixos-2611.lib.nixosSystem {
           inherit system;
           specialArgs = {
-            inherit inputs nixos-unstable nixos-2505;
+            inherit inputs nixos-unstable;
           };
           modules = [
             inputs.home-manager.nixosModules.home-manager
@@ -107,6 +113,12 @@
         modelsim = pkgs2511.callPackage ./pkgs/modelsim { };
         quartus-ii-13_1 = pkgs2511.callPackage ./pkgs/quartus-ii-13_1 { };
         kcl-language-server = pkgs2511.callPackage ./pkgs/kcl-language-server { };
+        desktop-shell = shellPkgs.desktopShell;
+      };
+
+      devShells.${system} = {
+        default = shellPkgs.devShell;
+        shell = shellPkgs.devShell;
       };
 
       nixosConfigurations = {

@@ -1,0 +1,356 @@
+// Catppuccin Mocha palette
+$base: #1e1e2e;
+$crust: #11111b;
+$surface0: #313244;
+$surface1: #45475a;
+$overlay0: #6c7086;
+$subtext0: #a6adc8;
+$subtext1: #bac2de;
+$text: #cdd6f4;
+$blue: #89b4fa;
+$yellow: #f9e2af;
+$red: #f38ba8;
+$hover-bg: rgba(49, 50, 68, 0.55);
+
+$font-sans: "Cantarell", sans-serif;
+$font-mono: "Cascadia Code", monospace;
+$font-icons: "Material Symbols Rounded";
+
+%flat-btn {
+  border: none;
+  background-image: none;
+  box-shadow: none;
+  transition: none;
+}
+
+.icon {
+  font-family: $font-icons;
+  font-variation-settings: "FILL" 1, "wght" 450;
+}
+.icon-outline {
+  font-variation-settings: "FILL" 0, "wght" 450;
+}
+
+// Top Bar (27px, Catppuccin Mocha)
+window.bar-window {
+  background-color: $base;
+  color: $text;
+  font-family: $font-sans;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.bar {
+  min-height: 27px;
+  background-color: $base;
+  box-shadow: inset 0 -1px 0 0 $surface0;
+
+  button.bar-btn {
+    @extend %flat-btn;
+    min-height: 27px;
+    min-width: 0;
+    padding: 0 8px;
+    margin: 0;
+    border-radius: 0;
+    background-color: transparent;
+    color: $text;
+    font-family: $font-sans;
+    font-size: 13px;
+    font-weight: 600;
+    &:hover, &:checked { background-color: $hover-bg; }
+  }
+
+  button.media-btn {
+    min-width: 30px;
+    padding: 0;
+    .media-icon { font-size: 18px; }
+  }
+
+  button.media-label-btn {
+    padding: 0 10px;
+    .media-artist { color: rgba(205, 214, 244, 0.6); }
+    .media-title { color: $text; }
+  }
+
+  button.ws-btn {
+    min-width: 12px;
+    padding: 0 7px;
+    color: $subtext0;
+    &.focused { color: $text; box-shadow: inset 0 -2px 0 0 $blue; }
+    &.active-unfocused { color: $subtext0; box-shadow: inset 0 -2px 0 0 $surface1; }
+  }
+
+  button.tray-btn {
+    min-width: 28px;
+    padding: 0;
+    .tray-fallback-icon { font-size: 16px; color: $subtext1; }
+  }
+
+  button.vol-btn {
+    .vol-icon { font-size: 17px; }
+    &.open { background-color: $surface0; }
+    &.muted { color: $overlay0; }
+  }
+
+  .bat-box {
+    padding: 0 8px;
+    color: $text;
+    .bat-icon { font-size: 17px; }
+    &.low .bat-icon { color: $yellow; }
+    &.critical { color: $red; }
+  }
+
+  button.bell-btn {
+    color: $subtext1;
+    .bell-icon { font-size: 17px; }
+    .bell-count { font-size: 12px; font-weight: 600; }
+    &.open { background-color: $hover-bg; }
+    &.unread { color: $yellow; }
+    &.dnd { color: $overlay0; }
+  }
+
+  button.clock-btn {
+    padding: 0 10px;
+    &.open { background-color: $hover-bg; }
+  }
+}
+
+.bar-text {
+  font-family: $font-sans;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+// Overlay Backdrop & Transparent Windows
+.overlay-backdrop,
+window.osd-window,
+window.toast-window,
+window.drawer-window,
+window.tooltip-window {
+  background-color: transparent;
+}
+
+window.toast-window,
+window.drawer-window {
+  color: $text;
+  font-family: $font-sans;
+}
+
+.audio-popover-box { padding: 12px; }
+
+.audio-mute-btn {
+  @extend %flat-btn;
+  min-width: 28px;
+  min-height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  background-color: $surface0;
+  color: $text;
+  &:hover { background-color: $surface1; }
+  &.muted { color: $overlay0; }
+  .audio-pop-icon { font-size: 18px; }
+}
+
+scale.audio-slider {
+  trough, highlight { min-height: 6px; border-radius: 3px; }
+  trough { background-color: $surface0; }
+  highlight { background-color: $blue; }
+  slider {
+    min-width: 14px;
+    min-height: 14px;
+    border-radius: 7px;
+    background-color: $text;
+    border: none;
+    box-shadow: none;
+  }
+}
+
+.audio-pct { font-family: $font-mono; font-size: 12px; font-weight: 600; color: $subtext1; }
+.audio-section-title { font-size: 11px; font-weight: 700; color: $overlay0; margin-top: 2px; }
+
+.audio-sink-btn {
+  @extend %flat-btn;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background-color: transparent;
+  color: $subtext1;
+  font-size: 12px;
+  &:hover { background-color: $surface0; color: $text; }
+  &.active { background-color: $surface0; color: $blue; font-weight: 600; }
+  .audio-sink-check { font-size: 15px; }
+}
+
+.audio-footer-btn {
+  @extend %flat-btn;
+  min-height: 28px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  background-color: $surface0;
+  color: $text;
+  font-size: 12px;
+  font-weight: 600;
+  &:hover { background-color: $surface1; }
+  &.muted { color: $red; }
+  .audio-footer-icon { font-size: 16px; }
+}
+
+// OSD Pill
+.osd-pill {
+  background-color: rgba(24, 24, 37, 0.94);
+  border: 1px solid $surface1;
+  border-radius: 12px;
+  padding: 10px 16px;
+  color: $text;
+  font-family: $font-sans;
+  &.muted {
+    .osd-icon, .osd-label { color: $overlay0; }
+    levelbar.osd-bar block.filled { background-color: $overlay0; }
+  }
+}
+.osd-icon { font-size: 20px; color: $blue; }
+.osd-label { font-family: $font-mono; font-size: 13px; font-weight: 600; color: $text; }
+
+levelbar.osd-bar {
+  trough, block.filled, block.empty { min-height: 6px; border-radius: 3px; border: none; }
+  trough { background-color: $surface0; padding: 0; }
+  block.filled { background-color: $blue; }
+  block.empty { background-color: transparent; }
+}
+
+// Notifications & Drawer
+.notif-card {
+  background-color: rgba(30, 30, 46, 0.96);
+  border: 1px solid $surface1;
+  border-radius: 10px;
+  padding: 10px;
+  &.critical { border-color: $red; }
+}
+
+.notif-icon-wrap {
+  min-width: 38px;
+  min-height: 38px;
+  &.fallback {
+    border-radius: 9px;
+    background-color: $surface0;
+    &.critical { background-color: rgba(243, 139, 168, 0.2); }
+  }
+}
+
+.notif-fallback-icon { font-size: 22px; color: $blue; &.critical { color: $red; } }
+.notif-app { font-size: 11px; font-weight: 700; color: $subtext0; &.critical { color: $red; } }
+.notif-time { font-family: $font-mono; font-size: 11px; color: $overlay0; }
+.notif-summary { font-size: 13px; font-weight: 700; color: $text; }
+.notif-body { font-size: 12px; font-weight: 400; color: $subtext1; }
+
+.notif-close-btn {
+  @extend %flat-btn;
+  min-width: 18px;
+  min-height: 18px;
+  padding: 0;
+  border-radius: 9px;
+  background-color: transparent;
+  color: $overlay0;
+  &:hover { background-color: $surface1; color: $text; }
+  .notif-close-icon { font-size: 14px; }
+}
+
+.notif-action-btn {
+  @extend %flat-btn;
+  min-height: 26px;
+  padding: 2px 8px;
+  border-radius: 6px;
+  background-color: $surface0;
+  color: $text;
+  font-size: 12px;
+  font-weight: 700;
+  &:hover { background-color: $surface1; }
+}
+
+.drawer-card {
+  background-color: rgba(24, 24, 37, 0.96);
+  border: 1px solid $surface1;
+  border-radius: 12px;
+  padding: 12px;
+}
+.drawer-title { font-size: 14px; font-weight: 700; color: $text; }
+.drawer-empty { padding: 14px 0 18px 0; font-size: 13px; color: $overlay0; }
+
+.drawer-pill {
+  @extend %flat-btn;
+  min-height: 24px;
+  padding: 0 9px;
+  border-radius: 6px;
+  background-color: $surface0;
+  color: $subtext1;
+  font-size: 12px;
+  font-weight: 700;
+  &:hover { background-color: $surface1; color: $text; }
+  &.active, &.active:hover { background-color: $yellow; color: $crust; }
+}
+
+.drawer-close-btn {
+  @extend %flat-btn;
+  min-width: 24px;
+  min-height: 24px;
+  padding: 0;
+  border-radius: 6px;
+  background-color: transparent;
+  color: $subtext0;
+  &:hover { background-color: $surface1; color: $text; }
+  .drawer-close-icon { font-size: 16px; }
+}
+
+// Quick Menu
+calendar.quick-calendar {
+  background-color: $base;
+  border: 1px solid $surface0;
+  border-radius: 8px;
+  padding: 6px;
+  color: $text;
+  font-family: $font-sans;
+  font-size: 12px;
+  > header { border-bottom: 1px solid $surface0; margin-bottom: 4px; }
+  > grid > label.today { font-weight: 700; color: $blue; }
+  > grid > label:selected { background-color: $blue; color: $crust; border-radius: 6px; font-weight: 700; }
+}
+
+.quick-tile {
+  @extend %flat-btn;
+  min-height: 34px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  background-color: $surface0;
+  color: $text;
+  font-size: 12px;
+  font-weight: 600;
+  &:hover { background-color: $surface1; }
+  &.active, &.active:hover { background-color: $blue; color: $crust; }
+  .quick-tile-icon { font-size: 16px; }
+}
+
+.power-btn {
+  @extend %flat-btn;
+  min-height: 30px;
+  padding: 4px 6px;
+  border-radius: 8px;
+  background-color: $surface0;
+  color: $subtext1;
+  font-size: 12px;
+  font-weight: 600;
+  &:hover { background-color: $surface1; color: $text; }
+  &.danger:hover { background-color: rgba(243, 139, 168, 0.25); color: $red; }
+  &.confirm, &.confirm:hover { background-color: $red; color: $crust; }
+  .power-icon { font-size: 15px; }
+}
+
+// Instant Hover Tooltips
+.instant-tooltip {
+  background-color: rgba(24, 24, 37, 0.97);
+  border: 1px solid $surface1;
+  border-radius: 7px;
+  padding: 4px 8px;
+  color: $text;
+  font-family: $font-sans;
+  font-size: 12px;
+}

@@ -7,6 +7,6 @@ nix-shell -p git bun neovim helix nixd nano --run '
   tmp=$(mktemp -d)
   trap "rm -rf \"$tmp\"" EXIT
   git clone --depth=1 https://github.com/albi005/infra.git "$tmp"
-  bun install --cwd "$tmp/.dev" --frozen-lockfile --silent
-  bun "$tmp/.dev/cli.ts" init
+  bun install --production --cwd "$tmp/shell" --frozen-lockfile --silent
+  bun "$tmp/shell/src/cli.ts" init
 '
