@@ -52,6 +52,7 @@ export interface IntrinsicElementMap {
     readonly wrap?: boolean;
     readonly wrapMode?: Pango.WrapMode;
     readonly lines?: number;
+    readonly singleLineMode?: boolean;
     readonly widthChars?: number;
     readonly maxWidthChars?: number;
   };
@@ -200,6 +201,7 @@ function buildWidget<K extends keyof IntrinsicElementMap>(
       if (p.wrap !== undefined) lbl.setWrap(p.wrap);
       if (p.wrapMode !== undefined) lbl.setWrapMode(p.wrapMode);
       if (p.lines !== undefined) lbl.setLines(p.lines);
+      if (p.singleLineMode !== undefined) lbl.setSingleLineMode(p.singleLineMode);
       if (p.widthChars !== undefined) lbl.setWidthChars(p.widthChars);
       if (p.maxWidthChars !== undefined) lbl.setMaxWidthChars(p.maxWidthChars);
       return lbl;

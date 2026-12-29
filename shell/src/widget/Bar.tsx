@@ -42,6 +42,8 @@ function batteryIconName(state: AstalBattery.State, percent: number): string {
   return BATTERY_ICONS[Math.min(7, Math.max(0, Math.floor((percent + 4) / 15)))]!;
 }
 
+const singleLine = (text: string | null | undefined) => (text ?? "").replace(/\s+/g, " ").trim();
+
 function MediaLeft({ monitorIndex, isMultiMonitor }: { monitorIndex: number; isMultiMonitor: boolean }) {
   const showControls = monitorIndex === 0;
   const showLabel = !isMultiMonitor || monitorIndex > 0;
@@ -93,21 +95,23 @@ function MediaLeft({ monitorIndex, isMultiMonitor }: { monitorIndex: number; isM
                 <button
                   ref={setupLabel}
                   class="bar-btn media-label-btn"
-                  visible={(get) => Boolean(get(artist) || get(title))}
+                  visible={(get) => Boolean(singleLine(get(artist)) || singleLine(get(title)))}
                 >
                   <box spacing={8}>
                     <label
                       class="media-artist"
-                      visible={(get) => Boolean(get(artist))}
-                      label={(get) => get(artist) || ""}
+                      visible={(get) => Boolean(singleLine(get(artist)))}
+                      label={(get) => singleLine(get(artist))}
                       ellipsize={Pango.EllipsizeMode.END}
+                      singleLineMode
                       maxWidthChars={24}
                     />
                     <label
                       class="media-title"
-                      visible={(get) => Boolean(get(title))}
-                      label={(get) => get(title) || ""}
+                      visible={(get) => Boolean(singleLine(get(title)))}
+                      label={(get) => singleLine(get(title))}
                       ellipsize={Pango.EllipsizeMode.END}
+                      singleLineMode
                       maxWidthChars={36}
                     />
                   </box>
