@@ -7,6 +7,7 @@
     ./hardware-configuration.nix
     ./alb1.nix
     # ./commute-runner.nix
+    ./stalwart.nix
     ../../modules/base.nix
     ../../modules/icss.nix
     ../../modules/cloudflared.nix
