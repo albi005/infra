@@ -301,26 +301,26 @@ hl.bind('SUPER + T', hl.dsp.focus{ workspace = 'name:T' })
 hl.workspace_rule{
     workspace = 'name:T',
     monitor = 'desc:Dell Inc. DELL SE2417HG P9T3N79H048I',
-    on_created_empty = browser .. ' --new-window tidal.com',
 }
 
 hl.bind('SUPER + M', hl.dsp.focus{ workspace = 'name:M' })
-hl.workspace_rule{
-    workspace = 'name:M',
-    on_created_empty = 'thunderbird',
-}
-
 hl.bind('SUPER + O', hl.dsp.focus{ workspace = 'name:O' })
-hl.workspace_rule{
-    workspace = 'name:O',
-    on_created_empty = 'obsidian',
+hl.bind('SUPER + B', hl.dsp.focus{ workspace = 'name:B' })
+
+local workspace_autostart = {
+    T = browser .. ' --new-window tidal.com',
+    M = 'thunderbird',
+    O = 'obsidian',
+    B = 'beeper',
 }
 
-hl.bind('SUPER + B', hl.dsp.focus{ workspace = 'name:B' })
-hl.workspace_rule{
-    workspace = 'name:B',
-    on_created_empty = 'beeper',
-}
+hl.on('workspace.created', function(ws)
+    if not ws.is_empty then return end
+    local cmd = workspace_autostart[ws.name]
+    if cmd then
+        hl.exec_cmd(cmd, { workspace = ws.addressable_name .. ' silent' })
+    end
+end)
 
 hl.bind('SUPER + H', hl.dsp.focus{ direction = 'left' })
 hl.bind('SUPER + L', hl.dsp.focus{ direction = 'right' })
