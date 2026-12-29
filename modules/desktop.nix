@@ -42,6 +42,12 @@ in
     "org.freedesktop.impl.portal.Secret" = [ "gnome-keyring" ];
   };
 
+  # Default terminal for Terminal=true .desktop entries (e.g. Helix.desktop) via GLib/GIO, uwsm, etc.
+  xdg.terminal-exec = {
+    enable = true;
+    settings.default = [ "Alacritty.desktop" ];
+  };
+
   # Fix `nixos-rebuild switch` restarting the desktop session
   systemd.user.services."wayland-session-bindpid@" = {
     overrideStrategy = "asDropin";
@@ -53,6 +59,7 @@ in
     adwaita-icon-theme
     adwaita-qt
     adwaita-qt6
+    alacritty # terminal emulator (system-wide so /etc/xdg/xdg-terminals.list always resolves)
     brightnessctl # brightnessctl s 50
     libcanberra-gtk3 # used by alacritty to play bell sound
     cliphist # wayland clipboard manager with support for multimedia
@@ -79,7 +86,6 @@ in
   ];
 
   users.users.albi.packages = with pkgs; [
-    alacritty # terminal emulator
     # Workaround: Qt 6.12's QFileIconProvider no longer transitively includes <QFileInfo>
     (albert.overrideAttrs (old: {
       postPatch = (old.postPatch or "") + ''
@@ -321,10 +327,16 @@ in
         gtk4.extraConfig.gtk-application-prefer-dark-theme = true;
       };
 
-      dconf.settings."org/gnome/desktop/interface" = {
-        color-scheme = "prefer-dark";
-        gtk-theme = "adw-gtk3-dark";
-        icon-theme = "Papirus-Dark";
+      dconf.settings = {
+        "org/gnome/desktop/interface" = {
+          color-scheme = "prefer-dark";
+          gtk-theme = "adw-gtk3-dark";
+          icon-theme = "Papirus-Dark";
+        };
+        "org/cinnamon/desktop/applications/terminal" = {
+          exec = "alacritty";
+          exec-arg = "-e";
+        };
       };
 
       qt = {
