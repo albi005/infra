@@ -279,11 +279,18 @@ export function NotificationPopups({ application }: { application: Gtk.Applicati
       visible={(get) => get(popupsAtom).length > 0 && get(activePanelAtom) === null}
       application={application}
     >
-      <box class="toast-stack" orientation={Gtk.Orientation.VERTICAL} spacing={8} widthRequest={372}>
-        <For each={popupsAtom} key={(item) => `${item.notification.getId()}:${item.rev}`}>
-          {(item) => <NotificationCard notification={item.notification} isToast={true} />}
-        </For>
-      </box>
+      <scrolledwindow
+        hscrollbarPolicy={Gtk.PolicyType.NEVER}
+        vscrollbarPolicy={Gtk.PolicyType.NEVER}
+        propagateNaturalHeight
+        widthRequest={372}
+      >
+        <box class="toast-stack" orientation={Gtk.Orientation.VERTICAL} spacing={8}>
+          <For each={popupsAtom} key={(item) => `${item.notification.getId()}:${item.rev}`}>
+            {(item) => <NotificationCard notification={item.notification} isToast={true} />}
+          </For>
+        </box>
+      </scrolledwindow>
     </window>
   );
 }
