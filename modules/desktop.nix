@@ -192,6 +192,15 @@ in
       printf '%s\n' "''${inputs[0]}" > "$last_input_file"
 
       old_lock="$(cat flake.lock)"
+
+      # Fall back to gh's OAuth token for private flake inputs on desktops
+      # that don't have /home/albi/secrets/nix-access-tokens.conf.
+      if [[ ! -r /home/albi/secrets/nix-access-tokens.conf ]]; then
+        if gh_token="$("$gh" auth token 2>/dev/null)" && [[ -n "$gh_token" ]]; then
+          export NIX_CONFIG="access-tokens = github.com=$gh_token''${NIX_CONFIG:+$'\n'$NIX_CONFIG}"
+        fi
+      fi
+
       echo "Updating flake input(s): ''${inputs[*]}..."
       "$nix" flake update --flake . "''${inputs[@]}"
 

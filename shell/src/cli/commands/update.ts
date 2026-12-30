@@ -1,8 +1,30 @@
+import { accessSync, constants } from "node:fs";
 import { resolve } from "node:path";
 import { $ } from "bun";
 import { Effect } from "effect";
 import { Argument, Command, Flag } from "effect/cli";
 import { runInteractive } from "../lib/proc.ts";
+
+const NIX_ACCESS_TOKENS_FILE = "/home/albi/secrets/nix-access-tokens.conf";
+
+const resolveNixEnv = async (): Promise<Record<string, string | undefined> | undefined> => {
+  try {
+    accessSync(NIX_ACCESS_TOKENS_FILE, constants.R_OK);
+    return undefined;
+  } catch {
+    // Fall back to gh's OAuth token for private flake inputs on desktops without the secrets file.
+  }
+
+  if (!Bun.which("gh")) return undefined;
+  const ghResult = await $`gh auth token`.nothrow().quiet();
+  const ghToken = ghResult.exitCode === 0 ? ghResult.text().trim() : "";
+  if (!ghToken) return undefined;
+
+  const existing = process.env.NIX_CONFIG;
+  return {
+    NIX_CONFIG: existing ? `access-tokens = github.com=${ghToken}\n${existing}` : `access-tokens = github.com=${ghToken}`,
+  };
+};
 
 type FlakeLock = {
   nodes: Record<string, { inputs?: Record<string, string | string[]>; locked?: { rev?: string; narHash?: string } }>;
@@ -86,8 +108,9 @@ export const updateCommand = Command.make("update", {
         return;
       }
 
+      const nixEnv = await resolveNixEnv();
       const revisionsBefore = await readInputRevisions(flakeLockFile);
-      runInteractive(updateCommandArgs);
+      runInteractive(updateCommandArgs, undefined, nixEnv);
 
       const lockDiff = await $`git -C ${repoDirectory} diff --quiet -- flake.lock`.nothrow();
       if (lockDiff.exitCode === 0) {

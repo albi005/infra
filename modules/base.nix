@@ -100,6 +100,11 @@ in
 
   nixpkgs.config.allowUnfree = true;
   nix = {
+    # Optional per-host GitHub token for private flake inputs (ignored when absent).
+    # Format: `access-tokens = github.com=<fine-grained read-only PAT>`
+    extraOptions = ''
+      !include /home/albi/secrets/nix-access-tokens.conf
+    '';
     settings = {
       auto-optimise-store = true;
       experimental-features = [

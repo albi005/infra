@@ -200,3 +200,8 @@ update # nix flake update --flake ~/src/infra
    ```
 2. **Add a single host module** `hosts/<host>/<app>.nix` (see `hosts/iron/alb1.nix`) defining the package/service and system user, and import it from `hosts/<host>/configuration.nix`.
 3. **Deploy updates** after pushing to the app repo by running `deploy` (or `deploy myapp`) from a desktop — it bumps `flake.lock`, opens a PR, pre-builds & copies to `iron`, merges, and triggers `comin`.
+4. **Private app repos**: place a fine-grained read-only GitHub PAT (`Contents: Read`) in `/home/albi/secrets/nix-access-tokens.conf` (`chmod 600`) on hosts that evaluate the input (e.g. `iron` and desktops):
+   ```
+   access-tokens = github.com=github_pat_...
+   ```
+   `modules/base.nix` loads it via `!include` (silently skipped on hosts without the file, such as `slime`, since Nix evaluates locked inputs lazily). Desktop `deploy` and `dev update` also fall back to `gh auth token` when the file is absent.
