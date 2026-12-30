@@ -58,6 +58,11 @@
       flake = false;
     };
 
+    receptesch = {
+      url = "github:albi005/Receptesch/rewrite/tanstack-start";
+      inputs.nixpkgs.follows = "nixos-2611";
+    };
+
     # commute-runner.url = "github:albi005/commute-runner";
     # commute-runner.inputs.nixpkgs.follows = "nixos-2611";
   };

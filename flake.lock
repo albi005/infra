@@ -604,6 +604,27 @@
         "type": "github"
       }
     },
+    "receptesch": {
+      "inputs": {
+        "nixpkgs": [
+          "nixos-2611"
+        ]
+      },
+      "locked": {
+        "lastModified": 1798645829,
+        "narHash": "sha256-8aHhZ6OtGPUTPjvHvfX/1CrJ98hVRimx2dN8NTuXzB4=",
+        "owner": "albi005",
+        "repo": "Receptesch",
+        "rev": "0b3097a5076561898613295979773422da42fbeb",
+        "type": "github"
+      },
+      "original": {
+        "owner": "albi005",
+        "ref": "rewrite/tanstack-start",
+        "repo": "Receptesch",
+        "type": "github"
+      }
+    },
     "root": {
       "inputs": {
         "alb1": "alb1",
@@ -618,6 +639,7 @@
         "nixos-2611": "nixos-2611",
         "nixos-unstable": "nixos-unstable",
         "nvf": "nvf",
+        "receptesch": "receptesch",
         "stylix": "stylix",
         "wakatime-ls": "wakatime-ls",
         "zen-browser": "zen-browser"
