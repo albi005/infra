@@ -228,7 +228,7 @@ in
         "config.yaml:/home/albi/secrets/goimapnotify.yaml"
         "mbsyncrc:/home/albi/secrets/mbsyncrc"
       ];
-      ExecStart = "${pkgs.goimapnotify}/bin/goimapnotify -conf %d/config.yaml -wait 2";
+      ExecStart = "${pkgs.goimapnotify}/bin/goimapnotify -conf %d/config.yaml -wait 0";
       Restart = "on-failure";
       RestartSec = "15s";
       NoNewPrivileges = true;
