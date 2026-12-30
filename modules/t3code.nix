@@ -42,8 +42,10 @@ in
       config.services.tailscale.package
       deepseek-harness
       nixos-unstable.codex
+      pkgs.glib
       pkgs.nodejs
       pkgs.procps
+      pkgs.xdg-utils
     ];
     preStart = ''
       for ((i = 0; i < 60; i++)); do
@@ -55,12 +57,21 @@ in
     '';
     environment = {
       HOME = "/home/albi";
+      # Let xdg-mime / xdg-open resolve installed .desktop handlers (e.g. nemo.desktop) for "Open in File Manager".
+      XDG_DATA_DIRS = "/home/albi/.local/share:/etc/profiles/per-user/albi/share:/run/current-system/sw/share";
     };
     serviceConfig = {
       User = "albi";
       Group = "users";
       WorkingDirectory = "/home/albi";
-      ExecStart = "${t3code}/bin/t3 serve --tailscale-serve --tailscale-serve-port 3773";
+      # Export user runtime/bus env so ExternalLauncher can query DISPLAY/WAYLAND_DISPLAY via `busctl --user`
+      # and launch/reveal paths in Nemo via xdg-open / org.freedesktop.FileManager1.
+      ExecStart = pkgs.writeShellScript "t3code-serve" ''
+        uid="$(${pkgs.coreutils}/bin/id -u)"
+        export XDG_RUNTIME_DIR="/run/user/$uid"
+        export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus"
+        exec ${t3code}/bin/t3 serve --tailscale-serve --tailscale-serve-port 3773
+      '';
       Restart = "on-failure";
       RestartSec = 5;
     };
