@@ -611,11 +611,11 @@
         ]
       },
       "locked": {
-        "lastModified": 1798645829,
-        "narHash": "sha256-8aHhZ6OtGPUTPjvHvfX/1CrJ98hVRimx2dN8NTuXzB4=",
+        "lastModified": 1798662559,
+        "narHash": "sha256-inerWccnZ38Al4W4u629ww6b/PAWtTJBX6GInz3byuw=",
         "owner": "albi005",
         "repo": "Receptesch",
-        "rev": "0b3097a5076561898613295979773422da42fbeb",
+        "rev": "0927b89aebe99a3986c10b3a166ec50076e0e602",
         "type": "github"
       },
       "original": {
