@@ -81,7 +81,8 @@ function stateSignature(state: ConfigStatusState): string {
 
 function dirInode(path: string): number | null {
   try {
-    return statSync(path).ino;
+    const st = statSync(path);
+    return st.isDirectory() ? st.ino : null;
   } catch {
     return null;
   }
@@ -231,6 +232,8 @@ function recomputeConfigStatus(): void {
     });
     syncWatchers(report.manifest);
   } catch {
+    // Ensure stateDir/configHome watchers stay attached even if startup inspectStatus() fails.
+    syncWatchers(lastManifest);
     // Allow a single retry for transient ENOENT during atomic file replacement.
     if (started && !retriedError) {
       retriedError = true;
@@ -257,19 +260,20 @@ export function stopConfigWatcher(): void {
 }
 
 export function openConfigCommand(subcmd: "diff" | "pull" | "reset"): void {
-  const terminal = process.env.TERMINAL || "alacritty";
   const script = `dev config ${subcmd}; printf '\\nPress Enter to close...'; read -r _`;
-  if (terminal === "wezterm") {
-    spawnDetached(["wezterm", "start", "--", "sh", "-c", script]);
-  } else {
-    spawnDetached([terminal, "-e", "sh", "-c", script]);
-  }
+  spawnDetached(["xdg-terminal-exec", "--", "sh", "-c", script]);
 }
 
+let syncInFlight = false;
+
 export async function runConfigSync(): Promise<void> {
+  if (syncInFlight) return;
+  syncInFlight = true;
   try {
     await execCommand(["xdg-config-sync"]);
   } catch (err) {
     console.error("xdg-config-sync failed:", err);
+  } finally {
+    syncInFlight = false;
   }
 }

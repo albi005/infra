@@ -3,7 +3,6 @@ import { basename, dirname } from "node:path";
 import { Effect, Fiber, Schema } from "effect";
 import { Atom } from "effect/reactivity";
 import { registry } from "../ui/runtime.ts";
-import { execCommand, spawnDetached } from "./system.ts";
 
 export const EXPECTED_TAILNET = "alb1.hu";
 const TAILSCALED_SOCK = "/run/tailscale/tailscaled.sock";
@@ -18,6 +17,7 @@ const WATCH_IPN_MASK = 2 | 16;
 
 // Bounded retry delays for bind()->listen() startup race when tailscaled.sock already exists.
 const STARTUP_BACKOFF_MS = [100, 250, 500, 1000, 2000] as const;
+const MIN_STABLE_CONNECTION_MS = 3000;
 
 const TailscaleStatusSchema = Schema.Struct({
   BackendState: Schema.optional(Schema.String),
@@ -151,16 +151,27 @@ const fetchStatus = Effect.fn("Tailscale.fetchStatus")(function* (): Effect.fn.R
   };
 });
 
+// Bumped on disconnect / missing socket so an in-flight fetchStatus() from before shutdown
+// cannot overwrite UNAVAILABLE_STATE with stale data.
+let connectionGen = 0;
+
+function markUnavailable(): void {
+  connectionGen++;
+  refreshQueued = false;
+  setStateIfChanged(UNAVAILABLE_STATE);
+}
+
 const refreshOnce = Effect.fn("Tailscale.refreshOnce")(function* () {
+  const gen = connectionGen;
   const next = yield* fetchStatus().pipe(Effect.catch(() => Effect.succeed(UNAVAILABLE_STATE)));
-  setStateIfChanged(next);
+  if (gen === connectionGen) setStateIfChanged(next);
 });
 
 // Serialize & coalesce refreshes so rapid IPN bursts never apply out of order
 let refreshInFlight = false;
 let refreshQueued = false;
 
-export function refreshTailscaleStatus(): void {
+function scheduleRefresh(): void {
   refreshQueued = true;
   if (refreshInFlight) return;
   refreshInFlight = true;
@@ -238,19 +249,20 @@ const waitForSocketChange = Effect.fn("Tailscale.waitForSocketChange")(function*
   });
 });
 
-/** Stream IPN bus events; resolves with `true` if connected before closing, `false` if connect failed. */
+/** Stream IPN bus events; resolves with `true` if the stream stayed live past MIN_STABLE_CONNECTION_MS. */
 const watchOnce = Effect.fn("Tailscale.watchOnce")(function* () {
   return yield* Effect.callback<boolean>((resume) => {
     const ac = new AbortController();
     let cancelled = false;
     let settled = false;
-    let connected = false;
+    let connectedAt: number | null = null;
 
     const finish = () => {
       if (settled) return;
       settled = true;
-      if (!cancelled) setStateIfChanged(UNAVAILABLE_STATE);
-      resume(Effect.succeed(connected));
+      if (!cancelled) markUnavailable();
+      const wasStable = connectedAt !== null && Date.now() - connectedAt >= MIN_STABLE_CONNECTION_MS;
+      resume(Effect.succeed(wasStable));
     };
 
     void (async () => {
@@ -267,8 +279,8 @@ const watchOnce = Effect.fn("Tailscale.watchOnce")(function* () {
           return;
         }
 
-        connected = true;
-        refreshTailscaleStatus();
+        connectedAt = Date.now();
+        scheduleRefresh();
 
         const reader = res.body.getReader();
         const decoder = new TextDecoder();
@@ -281,7 +293,7 @@ const watchOnce = Effect.fn("Tailscale.watchOnce")(function* () {
           for (let nl = buffer.indexOf("\n"); nl !== -1; nl = buffer.indexOf("\n")) {
             const line = buffer.slice(0, nl).trim();
             buffer = buffer.slice(nl + 1);
-            if (line && isRelevantNotify(line)) refreshTailscaleStatus();
+            if (line && isRelevantNotify(line)) scheduleRefresh();
           }
         }
 
@@ -302,14 +314,14 @@ const watchLoop = Effect.fn("Tailscale.watchLoop")(function* () {
   let connectFailures = 0;
   while (true) {
     if (!existsSync(TAILSCALED_SOCK)) {
-      setStateIfChanged(UNAVAILABLE_STATE);
+      markUnavailable();
       connectFailures = 0;
       yield* waitForSocketChange(true);
       continue;
     }
 
-    const hadConnected = yield* watchOnce();
-    if (hadConnected) connectFailures = 0;
+    const wasStable = yield* watchOnce();
+    if (wasStable) connectFailures = 0;
 
     if (!existsSync(TAILSCALED_SOCK)) {
       connectFailures = 0;
@@ -342,47 +354,4 @@ export function stopTailscaleWatcher(): void {
   const fiber = watchFiber;
   watchFiber = null;
   Effect.runFork(Fiber.interrupt(fiber));
-}
-
-let actionInFlight = false;
-
-export function connectExpectedTailnet(): void {
-  if (actionInFlight) return;
-  const state = registry.get(tailscaleStateAtom);
-
-  if (state.problem === "needs-login") {
-    const terminal = process.env.TERMINAL || "alacritty";
-    const script = `tailscale up; printf '\\nPress Enter to close...'; read -r _`;
-    if (terminal === "wezterm") spawnDetached(["wezterm", "start", "--", "sh", "-c", script]);
-    else spawnDetached([terminal, "-e", "sh", "-c", script]);
-    return;
-  }
-
-  if (state.problem !== "wrong-tailnet" && state.problem !== "stopped") {
-    refreshTailscaleStatus();
-    return;
-  }
-
-  actionInFlight = true;
-  void (async () => {
-    try {
-      if (state.tailnet !== EXPECTED_TAILNET) {
-        try {
-          await execCommand(["tailscale", "switch", EXPECTED_TAILNET]);
-        } catch (err) {
-          console.error(`tailscale switch ${EXPECTED_TAILNET} failed:`, err);
-        }
-      }
-      if (state.problem === "stopped") {
-        try {
-          await execCommand(["tailscale", "up"]);
-        } catch (err) {
-          console.error("tailscale up failed:", err);
-        }
-      }
-    } finally {
-      actionInFlight = false;
-      refreshTailscaleStatus();
-    }
-  })();
 }

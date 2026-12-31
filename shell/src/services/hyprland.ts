@@ -64,7 +64,6 @@ const RELEVANT_EVENTS = new Set([
   "focusedmon", "focusedmonv2",
   "monitoradded", "monitoraddedv2",
   "monitorremoved", "monitorremovedv2",
-  "activelayout",
 ]);
 
 function sortWorkspaces(list: readonly HyprWorkspace[]): HyprWorkspace[] {

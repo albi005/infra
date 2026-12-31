@@ -7,7 +7,7 @@ import { startConfigWatcher, stopConfigWatcher } from "./services/config-status.
 import { startHyprlandListener, stopHyprlandListener } from "./services/hyprland.ts";
 import { type IpcServer, startIpcServer } from "./services/ipc.ts";
 import { togglePanel } from "./services/panels.ts";
-import { refreshTailscaleStatus, startTailscaleWatcher, stopTailscaleWatcher } from "./services/tailscale.ts";
+import { startTailscaleWatcher, stopTailscaleWatcher } from "./services/tailscale.ts";
 import { connectSignal, createRoot, registry } from "./ui/runtime.ts";
 import { AudioMenu } from "./widget/AudioMenu.tsx";
 import Bar from "./widget/Bar.tsx";
@@ -100,9 +100,6 @@ onSignal(gtkApp, "activate", () => {
         return "ok";
       case "config toggle":
         togglePanel("config");
-        return "ok";
-      case "tailscale refresh":
-        refreshTailscaleStatus();
         return "ok";
       case "osd brightness":
         await showBrightnessOsd();

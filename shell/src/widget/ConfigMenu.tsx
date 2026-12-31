@@ -74,7 +74,10 @@ export function ConfigMenu({ application }: { application: Gtk.Application }) {
           maxContentHeight={280}
         >
           <box class="config-entry-list" orientation={Gtk.Orientation.VERTICAL} spacing={4}>
-            <For each={configDirtyEntriesAtom} key={(entry) => `${entry.status}:${entry.path}`}>
+            <For
+              each={configDirtyEntriesAtom}
+              key={(entry) => `${entry.status}:${entry.isDirectory ? "d" : "f"}:${entry.path}`}
+            >
               {(entry) => (
                 <box class="config-entry-row" spacing={8} tooltipText={statusDescription(entry)}>
                   <label

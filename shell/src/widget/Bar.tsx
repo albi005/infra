@@ -40,9 +40,7 @@ import {
 } from "../services/panels.ts";
 import { clockAtom } from "../services/system.ts";
 import {
-  connectExpectedTailnet,
   EXPECTED_TAILNET,
-  refreshTailscaleStatus,
   tailscaleNoticeVisibleAtom,
   tailscaleStateAtom,
   type TailscaleState,
@@ -282,6 +280,7 @@ function Battery() {
 }
 
 function configTooltip(state: ConfigStatusState): string {
+  if (state.dirty.length === 0) return "";
   const lines = state.dirty.slice(0, 6).map((e) => `${statusBadge(e.status)}  ${e.path}`);
   if (state.dirty.length > 6) lines.push(`+${state.dirty.length - 6} more`);
   if (state.devMode) lines.push(`Dev mode active (pid ${state.devMode.pid})`);
@@ -360,15 +359,15 @@ function tailscaleIcon(state: TailscaleState): string {
 function tailscaleTooltip(state: TailscaleState): string {
   switch (state.problem) {
     case "wrong-tailnet":
-      return `Tailscale: ${state.tailnet ?? "unknown"} (expected ${EXPECTED_TAILNET})\nClick to switch to ${EXPECTED_TAILNET} • Right-click: refresh`;
+      return `Tailscale: ${state.tailnet ?? "unknown"} (expected ${EXPECTED_TAILNET})`;
     case "offline":
-      return `Tailscale: ${EXPECTED_TAILNET} offline\nRight-click: refresh`;
+      return `Tailscale: ${EXPECTED_TAILNET} offline`;
     case "needs-login":
-      return `Tailscale: ${state.backendState}\nClick to log in • Right-click: refresh`;
+      return `Tailscale: ${state.backendState}`;
     case "stopped":
-      return `Tailscale: ${state.backendState} (expected ${EXPECTED_TAILNET})\nClick to connect • Right-click: refresh`;
+      return `Tailscale: ${state.backendState} (expected ${EXPECTED_TAILNET})`;
     case "unavailable":
-      return `Tailscale daemon unavailable (expected ${EXPECTED_TAILNET})\nRight-click: refresh`;
+      return `Tailscale daemon unavailable (expected ${EXPECTED_TAILNET})`;
     case "none":
       return "";
   }
@@ -376,27 +375,25 @@ function tailscaleTooltip(state: TailscaleState): string {
 
 function TailscaleNotice() {
   return (
-    <button
+    <box
       visible={tailscaleNoticeVisibleAtom}
       class={(get) =>
-        `bar-btn notice-btn tailscale-notice${
+        `bar-item notice-item tailscale-notice${
           get(tailscaleStateAtom).problem === "wrong-tailnet" ? " warn" : " critical"
         }`
       }
-      onPress={{ primary: connectExpectedTailnet, secondary: refreshTailscaleStatus }}
+      spacing={4}
       instantTooltip={(get) => tailscaleTooltip(get(tailscaleStateAtom))}
     >
-      <box spacing={4}>
-        <label class="icon notice-icon" label={(get) => tailscaleIcon(get(tailscaleStateAtom))} />
-        <label
-          class="bar-text"
-          label={(get) => tailscaleLabel(get(tailscaleStateAtom))}
-          ellipsize={Pango.EllipsizeMode.END}
-          singleLineMode
-          maxWidthChars={18}
-        />
-      </box>
-    </button>
+      <label class="icon notice-icon" label={(get) => tailscaleIcon(get(tailscaleStateAtom))} />
+      <label
+        class="bar-text"
+        label={(get) => tailscaleLabel(get(tailscaleStateAtom))}
+        ellipsize={Pango.EllipsizeMode.END}
+        singleLineMode
+        maxWidthChars={18}
+      />
+    </box>
   );
 }
 
@@ -408,7 +405,7 @@ function KeyboardNotice() {
       onPress={switchToUsLayout}
       instantTooltip={(get) => {
         const kbd = get(keyboardLayoutAtom);
-        return `Keyboard: ${kbd.keymap || kbd.code.toUpperCase()} • Click to switch to US`;
+        return kbd.isUs ? "" : `Keyboard: ${kbd.keymap || kbd.code.toUpperCase()} • Click to switch to US`;
       }}
     >
       <box spacing={4}>
