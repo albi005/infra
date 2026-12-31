@@ -3,3 +3,6 @@ __pycache__
 result
 result-*
 .idea
+node_modules/
+.gtkx/
+dist/

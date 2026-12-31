@@ -11,5 +11,5 @@
     "jsxImportSource": "#ui",
     "types": ["bun"]
   },
-  "include": ["src/**/*.ts", "src/**/*.tsx"]
+  "include": ["shell/src/**/*.ts", "shell/src/**/*.tsx"]
 }

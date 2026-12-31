@@ -131,7 +131,7 @@ gv select last selection
 
 ## Notes
 
-- To hack on the desktop shell (`shell/`) with live hot-reload, run `nix develop .#shell` then `cd shell && bun dev`
+- To hack on the desktop shell (`shell/`) with live hot-reload, run `nix develop` then `bun dev`
 - To hack on `xdg-config-home/` dotfiles with live hot-reload, run `dev config dev` (Ctrl+C restores Nix-managed copies); use `dev config status` / `diff` / `pull` / `reset` to inspect or import changes made by external programs in `~/.config`
 - Desktop layers:
   1. Linux (Kernel)

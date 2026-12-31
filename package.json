@@ -3,15 +3,15 @@
   "private": true,
   "type": "module",
   "imports": {
-    "#ui/jsx-runtime": "./src/ui/jsx-runtime.ts",
-    "#ui/jsx-dev-runtime": "./src/ui/jsx-dev-runtime.ts",
-    "#ui/*": "./src/ui/*"
+    "#ui/jsx-runtime": "./shell/src/ui/jsx-runtime.ts",
+    "#ui/jsx-dev-runtime": "./shell/src/ui/jsx-dev-runtime.ts",
+    "#ui/*": "./shell/src/ui/*"
   },
   "scripts": {
-    "dev": "bun src/dev.ts",
-    "cli": "bun src/cli.ts",
-    "init": "bun src/cli.ts init",
-    "update": "bun src/cli.ts update",
+    "dev": "bun shell/src/dev.ts",
+    "cli": "bun shell/src/cli.ts",
+    "init": "bun shell/src/cli.ts init",
+    "update": "bun shell/src/cli.ts update",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

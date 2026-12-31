@@ -1,9 +1,8 @@
-import { watch } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, watch, writeFileSync } from "node:fs";
 import { resolve } from "node:path";
-import { SOCKET_PATH } from "./services/ipc.ts";
-import { RUNTIME_DIR } from "./services/system.ts";
+import { RUNTIME_DIR, SOCKET_PATH } from "./services/paths.ts";
 
-const root = resolve(import.meta.dir, "..");
+const root = resolve(import.meta.dir, "../..");
 const srcDir = import.meta.dir;
 const outCss = `${RUNTIME_DIR}/desktop-shell-dev.css`;
 
@@ -11,13 +10,28 @@ const sassBin = Bun.which("sass");
 const shellLdLibraryPath = process.env.SHELL_LD_LIBRARY_PATH;
 const shellLdPreload = process.env.SHELL_LD_PRELOAD;
 if (!sassBin || !shellLdLibraryPath || !shellLdPreload) {
-  console.error("bun dev: enter `nix develop .#shell` first (missing sass or SHELL_LD_* env).");
+  console.error("bun dev: enter `nix develop` first (missing sass or SHELL_LD_* env).");
   process.exit(1);
 }
 
-let wasSystemdActive = false;
+const shellGtkxGi = process.env.SHELL_GTKX_GI;
+if (shellGtkxGi) {
+  const giDir = resolve(root, "node_modules/@gtkx/gi");
+  const stampPath = resolve(giDir, ".nix-store-path");
+  const currentStamp = existsSync(stampPath) ? readFileSync(stampPath, "utf8").trim() : "";
+  if (!existsSync(giDir) || currentStamp !== shellGtkxGi) {
+    mkdirSync(resolve(root, "node_modules/@gtkx"), { recursive: true });
+    rmSync(giDir, { recursive: true, force: true });
+    cpSync(shellGtkxGi, giDir, { recursive: true });
+    Bun.spawnSync(["chmod", "-R", "u+w", giDir]);
+    writeFileSync(stampPath, `${shellGtkxGi}\n`);
+  }
+}
+
 let child: Bun.Subprocess | null = null;
 let shuttingDown = false;
+let stopSystemdPromise: Promise<unknown> | null = null;
+let restored = false;
 
 const log = (msg: string) =>
   console.log(`\x1b[90m[${new Date().toTimeString().slice(0, 8)}]\x1b[0m ${msg}`);
@@ -125,46 +139,66 @@ function enqueueReload(kind: "css" | "ts") {
   })();
 }
 
+const wasSystemdActive =
+  Bun.spawnSync(["systemctl", "--user", "is-active", "desktop-shell.service"]).exitCode === 0;
+const shouldRestoreSystemd =
+  wasSystemdActive ||
+  Bun.spawnSync(["systemctl", "--user", "is-enabled", "desktop-shell.service"]).exitCode === 0;
+
+function restoreSystemd() {
+  if (restored || !shouldRestoreSystemd) return;
+  restored = true;
+  log("Restoring Nix-managed desktop-shell.service...");
+  Bun.spawnSync(["systemctl", "--user", "start", "desktop-shell.service"], {
+    stdout: "inherit",
+    stderr: "inherit",
+  });
+}
+
 async function cleanup() {
   if (shuttingDown) return;
   shuttingDown = true;
   log("Stopping dev shell...");
+  if (stopSystemdPromise) await stopSystemdPromise;
   await stopChild();
-  if (wasSystemdActive) {
-    log("Restoring Nix-managed desktop-shell.service...");
-    Bun.spawnSync(["systemctl", "--user", "start", "desktop-shell.service"], { stdout: "inherit", stderr: "inherit" });
-  }
+  restoreSystemd();
   process.exit(0);
 }
 
 process.on("SIGINT", () => void cleanup());
 process.on("SIGTERM", () => void cleanup());
+process.on("SIGHUP", () => void cleanup());
 
-wasSystemdActive = Bun.spawnSync(["systemctl", "--user", "is-active", "desktop-shell.service"]).exitCode === 0;
 if (wasSystemdActive) {
   log("Pausing Nix-managed desktop-shell.service...");
-  await Bun.spawn(["systemctl", "--user", "stop", "desktop-shell.service"], { stdout: "inherit", stderr: "inherit" }).exited;
+  stopSystemdPromise = Bun.spawn(["systemctl", "--user", "stop", "desktop-shell.service"], {
+    stdout: "inherit",
+    stderr: "inherit",
+  }).exited;
+  await stopSystemdPromise;
+  stopSystemdPromise = null;
 }
-if (shuttingDown) process.exit(0);
 
-if (compileCss()) await startChild();
+if (!shuttingDown) {
+  if (compileCss()) await startChild();
 
-let timer: ReturnType<typeof setTimeout> | null = null;
-let pendingKind: "css" | "ts" | null = null;
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  let pendingKind: "css" | "ts" | null = null;
 
-watch(srcDir, { recursive: true }, (_event, filename) => {
-  if (!filename || filename.startsWith("cli/") || filename === "cli.ts" || filename === "dev.ts") return;
-  const isCss = filename.endsWith(".scss") || filename.endsWith(".css");
-  const isCode = filename.endsWith(".ts") || filename.endsWith(".tsx");
-  if (!isCss && !isCode) return;
-  pendingKind = pendingKind === "ts" || isCode ? "ts" : "css";
-  if (timer) clearTimeout(timer);
-  timer = setTimeout(() => {
-    const kind = pendingKind;
-    pendingKind = null;
-    timer = null;
-    if (kind) enqueueReload(kind);
-  }, 60);
-});
+  watch(srcDir, { recursive: true }, (_event, filename) => {
+    if (!filename || filename.startsWith("cli/") || filename === "cli.ts" || filename === "dev.ts") return;
+    const isCss = filename.endsWith(".scss") || filename.endsWith(".css");
+    const isCode = filename.endsWith(".ts") || filename.endsWith(".tsx");
+    if (!isCss && !isCode) return;
+    pendingKind = pendingKind === "ts" || isCode ? "ts" : "css";
+    if (timer) clearTimeout(timer);
+    timer = setTimeout(() => {
+      const kind = pendingKind;
+      pendingKind = null;
+      timer = null;
+      if (kind) enqueueReload(kind);
+    }, 60);
+  });
 
-log("Watching \x1b[1mshell/src/\x1b[0m — CSS hot-reloads live, TS/TSX auto-restarts Bun. Ctrl+C restores systemd.");
+  log("Watching \x1b[1mshell/src/\x1b[0m — CSS hot-reloads live, TS/TSX auto-restarts Bun. Ctrl+C restores systemd.");
+}

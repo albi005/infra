@@ -36,7 +36,7 @@ if (!girDir) {
   process.exit(1);
 }
 
-const projectRoot = resolve(import.meta.dirname, "..");
+const projectRoot = resolve(import.meta.dirname, "../..");
 const outDir = flag("--out-dir");
 
 const { runCodegen, resolveStore } = await import("@gtkx/codegen");

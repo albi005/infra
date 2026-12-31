@@ -207,9 +207,6 @@ function NotificationCard({
               hexpand
             />
             {timestamp !== "" && <label class="notif-time" label={timestamp} />}
-            <button class="notif-close-btn" onPress={dismiss} valign={Gtk.Align.CENTER} tooltipText="Dismiss">
-              <label class="icon notif-close-icon" label="close" />
-            </button>
           </box>
 
           <label
@@ -247,6 +244,7 @@ function NotificationCard({
             <button
               class="notif-action-btn"
               hexpand
+              tooltipText={action.getLabel()}
               onPress={() => {
                 n.invoke(action.getId());
                 if (isToast) removePopup(n.getId());
@@ -310,10 +308,7 @@ export function NotificationDrawer({ application }: { application: Gtk.Applicati
         <box class="drawer-header" spacing={8} hexpand>
           <label
             class="drawer-title"
-            label={(get) => {
-              const c = get(notifCountAtom);
-              return c > 0 ? `Notifications (${c})` : "Notifications";
-            }}
+            label="Notifications"
             halign={Gtk.Align.START}
             hexpand
           />
@@ -322,9 +317,6 @@ export function NotificationDrawer({ application }: { application: Gtk.Applicati
           </button>
           <button class="drawer-pill" visible={(get) => get(notifCountAtom) > 0} onPress={clearAll}>
             <label label="Clear" />
-          </button>
-          <button class="drawer-close-btn" onPress={closePanel} tooltipText="Close">
-            <label class="icon drawer-close-icon" label="close" />
           </button>
         </box>
 

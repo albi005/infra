@@ -2,8 +2,7 @@ import * as GLib from "@gtkx/gi/glib";
 import { Atom } from "effect/reactivity";
 import { registry } from "../ui/runtime.ts";
 
-export const RUNTIME_DIR =
-  process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid?.() ?? 1000}`;
+export { RUNTIME_DIR } from "./paths.ts";
 
 /** Strip desktop-shell wrapper env vars so child apps use their own Nix libraries. */
 export function cleanChildEnv(): Record<string, string | undefined> {

@@ -55,7 +55,7 @@ let
     pkgs.pipewire
   ];
 
-  # Fixed-output derivation caching node_modules from shell/package.json + shell/bun.lock.
+  # Fixed-output derivation caching node_modules from package.json + bun.lock.
   # Rebuilds only when package.json or bun.lock changes.
   shellNodeModules = pkgs.stdenvNoCC.mkDerivation {
     pname = "desktop-shell-node-modules";
@@ -75,8 +75,8 @@ let
       export HOME="$TMPDIR"
       export BUN_INSTALL_CACHE_DIR="$TMPDIR/bun-cache"
       export SSL_CERT_FILE="${pkgs.cacert}/etc/ssl/certs/ca-bundle.crt"
-      cp -L ${./package.json} package.json
-      cp -L ${./bun.lock} bun.lock
+      cp -L ${../package.json} package.json
+      cp -L ${../bun.lock} bun.lock
       chmod u+w package.json bun.lock
       bun install --frozen-lockfile --ignore-scripts --no-progress --backend=copyfile
     '';
@@ -102,7 +102,7 @@ let
     buildPhase = ''
       mkdir -p work/scripts
       ln -s ${shellNodeModules}/node_modules work/node_modules
-      cp ${./package.json} work/package.json
+      cp ${../package.json} work/package.json
       cp ${./scripts/gen-gi.mjs} work/scripts/gen-gi.mjs
       cd work
       node scripts/gen-gi.mjs --gir-dir "${girSysroot}/share/gir-1.0" --out-dir "$out"
@@ -143,8 +143,10 @@ let
 
     installPhase = ''
       app="$out/share/desktop-shell"
-      mkdir -p "$app" "$out/bin"
-      cp -R src package.json tsconfig.json "$app/"
+      mkdir -p "$app/shell" "$out/bin"
+      cp -R src "$app/shell/"
+      cp ${../package.json} "$app/package.json"
+      cp ${../tsconfig.json} "$app/tsconfig.json"
       install -Dm644 style.css "$app/style.css"
 
       # Populate node_modules with @gtkx/gi copied in-place so ESM resolves `@gtkx/runtime`
@@ -169,7 +171,7 @@ let
       export LD_PRELOAD="${pkgs.gtk4-layer-shell}/lib/libgtk4-layer-shell.so''${LD_PRELOAD:+:\$LD_PRELOAD}"
       export GSK_RENDERER="''${GSK_RENDERER:-cairo}"
       export SHELL_CSS="$app/style.css"
-      exec ${bun}/bin/bun --tsconfig-override "$app/tsconfig.json" "$app/src/shell.ts" "\$@"
+      exec ${bun}/bin/bun --tsconfig-override "$app/tsconfig.json" "$app/shell/src/shell.ts" "\$@"
       EOF
       chmod +x "$out/bin/desktop-shell"
     '';
@@ -202,26 +204,42 @@ let
     shellHook = ''
       export PS1="\[\e[1;34m\][dev-shell]\[\e[0m\] $PS1"
 
-      # Find shell/ directory whether invoked from repo root or shell/
-      shell_dir=""
-      if [[ -f "$PWD/src/shell.ts" ]]; then
-        shell_dir="$PWD"
-      elif [[ -f "$PWD/shell/src/shell.ts" ]]; then
-        shell_dir="$PWD/shell"
-      fi
+      # Find repo root whether invoked from root or any subdirectory
+      repo_dir=""
+      dir="$PWD"
+      while [[ "$dir" != "/" ]]; do
+        if [[ -f "$dir/package.json" && -f "$dir/shell/src/shell.ts" ]]; then
+          repo_dir="$dir"
+          break
+        fi
+        dir="$(dirname "$dir")"
+      done
 
-      if [[ -n "$shell_dir" ]]; then
-        if [[ ! -d "$shell_dir/node_modules/@gtkx" ]]; then
-          echo "Run 'bun install' in $shell_dir to install JS deps, then re-enter nix develop (or run 'nix develop .#shell')."
-        else
-          gi_dir="$shell_dir/node_modules/@gtkx/gi"
-          stamp="$gi_dir/.nix-store-path"
-          if [[ ! -d "$gi_dir" || "$(cat "$stamp" 2>/dev/null || true)" != "${gtkxGi}" ]]; then
-            rm -rf "$gi_dir"
-            cp -R "${gtkxGi}" "$gi_dir"
-            chmod -R u+w "$gi_dir"
-            printf '%s\n' "${gtkxGi}" > "$stamp"
+      if [[ -n "$repo_dir" ]]; then
+        lock_hash="$(sha256sum "$repo_dir/bun.lock" | cut -d' ' -f1)"
+        lock_stamp="$repo_dir/node_modules/.lock-hash"
+        if [[ ! -d "$repo_dir/node_modules/@gtkx" ]] \
+          || [[ ! -d "$repo_dir/node_modules/typescript" ]] \
+          || [[ "$(cat "$lock_stamp" 2>/dev/null || true)" != "$lock_hash" ]]; then
+          if bun install --frozen-lockfile --cwd "$repo_dir"; then
+            printf '%s\n' "$lock_hash" > "$lock_stamp"
+          else
+            echo "bun install failed, falling back to Nix-cached node_modules..." >&2
+            rm -rf "$repo_dir/node_modules"
+            cp -a "${shellNodeModules}/node_modules" "$repo_dir/node_modules"
+            chmod -R u+w "$repo_dir/node_modules"
+            printf '%s\n' "$lock_hash" > "$lock_stamp"
           fi
+        fi
+
+        gi_dir="$repo_dir/node_modules/@gtkx/gi"
+        gi_stamp="$gi_dir/.nix-store-path"
+        if [[ ! -d "$gi_dir" || "$(cat "$gi_stamp" 2>/dev/null || true)" != "${gtkxGi}" ]]; then
+          mkdir -p "$repo_dir/node_modules/@gtkx"
+          rm -rf "$gi_dir"
+          cp -R "${gtkxGi}" "$gi_dir"
+          chmod -R u+w "$gi_dir"
+          printf '%s\n' "${gtkxGi}" > "$gi_stamp"
         fi
       fi
     '';

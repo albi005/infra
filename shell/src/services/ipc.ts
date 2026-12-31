@@ -1,7 +1,7 @@
 import { unlinkSync } from "node:fs";
-import { RUNTIME_DIR } from "./system.ts";
+import { SOCKET_PATH } from "./paths.ts";
 
-export const SOCKET_PATH = `${RUNTIME_DIR}/desktop-shell.sock`;
+export { SOCKET_PATH };
 export interface IpcServer {
   stop(): void;
 }
