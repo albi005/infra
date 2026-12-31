@@ -17,13 +17,34 @@ import {
   volumeIconName,
 } from "../services/astal.ts";
 import {
+  configDirtyAtom,
+  configDirtyCountAtom,
+  configHasCriticalAtom,
+  configStatusAtom,
+  statusBadge,
+  type ConfigStatusState,
+} from "../services/config-status.ts";
+import {
   activeByMonitorAtom,
   focusedMonitorAtom,
   focusWorkspace,
+  keyboardLayoutAtom,
   monitorWorkspacesAtom,
+  switchToUsLayout,
 } from "../services/hyprland.ts";
-import { activePanelAtom, audioPanelRightAtom, togglePanel } from "../services/panels.ts";
+import {
+  activePanelAtom,
+  audioPanelRightAtom,
+  configPanelRightAtom,
+  togglePanel,
+} from "../services/panels.ts";
 import { clockAtom } from "../services/system.ts";
+import {
+  EXPECTED_TAILNET,
+  tailscaleNoticeVisibleAtom,
+  tailscaleStateAtom,
+  type TailscaleState,
+} from "../services/tailscale.ts";
 import { bindPress } from "../ui/press.ts";
 import { connectSignal, For, gobjectAtom, onCleanup, registry, Show } from "../ui/runtime.ts";
 import { bindInstantTooltip } from "../ui/tooltip.ts";
@@ -258,6 +279,143 @@ function Battery() {
   );
 }
 
+function configTooltip(state: ConfigStatusState): string {
+  if (state.dirty.length === 0) return "";
+  const lines = state.dirty.slice(0, 6).map((e) => `${statusBadge(e.status)}  ${e.path}`);
+  if (state.dirty.length > 6) lines.push(`+${state.dirty.length - 6} more`);
+  if (state.devMode) lines.push(`Dev mode active (pid ${state.devMode.pid})`);
+  lines.push("Click to inspect");
+  return `~/.config dirty (${state.dirty.length})\n${lines.join("\n")}`;
+}
+
+function ConfigNotice() {
+  const setup = (btn: Gtk.Button) => {
+    bindPress(btn, () => {
+      const root = btn.getRoot();
+      if (root instanceof Gtk.Widget) {
+        const [ok, bx] = btn.translateCoordinates(root, 0, 0);
+        const barW = root.getWidth();
+        const btnW = btn.getWidth();
+        if (ok && barW > 0 && btnW > 0) {
+          registry.set(configPanelRightAtom, Math.max(10, Math.round(barW - (bx + btnW / 2) - 172)));
+        }
+      }
+      togglePanel("config");
+    });
+  };
+
+  return (
+    <button
+      ref={setup}
+      visible={configDirtyAtom}
+      class={(get) =>
+        `bar-btn notice-btn config-notice${get(activePanelAtom) === "config" ? " open" : ""}${
+          get(configHasCriticalAtom) ? " critical" : ""
+        }`
+      }
+      instantTooltip={(get) => configTooltip(get(configStatusAtom))}
+    >
+      <box spacing={4}>
+        <label
+          class="icon notice-icon"
+          label={(get) => (get(configHasCriticalAtom) ? "warning" : "edit_note")}
+        />
+        <label class="bar-text" label=".config" />
+        <label class="notice-count" label={(get) => String(get(configDirtyCountAtom))} />
+      </box>
+    </button>
+  );
+}
+
+function shortTailnetName(name: string): string {
+  const at = name.indexOf("@");
+  return at > 0 ? name.slice(0, at) : name;
+}
+
+function tailscaleLabel(state: TailscaleState): string {
+  switch (state.problem) {
+    case "wrong-tailnet":
+      return state.tailnet ? `TS: ${shortTailnetName(state.tailnet)}` : "TS: wrong";
+    case "offline":
+      return "TS offline";
+    case "needs-login":
+      return "TS login";
+    default:
+      return "TS off";
+  }
+}
+
+function tailscaleIcon(state: TailscaleState): string {
+  switch (state.problem) {
+    case "wrong-tailnet":
+      return "vpn_lock";
+    case "needs-login":
+      return "vpn_key_off";
+    default:
+      return "cloud_off";
+  }
+}
+
+function tailscaleTooltip(state: TailscaleState): string {
+  switch (state.problem) {
+    case "wrong-tailnet":
+      return `Tailscale: ${state.tailnet ?? "unknown"} (expected ${EXPECTED_TAILNET})`;
+    case "offline":
+      return `Tailscale: ${EXPECTED_TAILNET} offline`;
+    case "needs-login":
+      return `Tailscale: ${state.backendState}`;
+    case "stopped":
+      return `Tailscale: ${state.backendState} (expected ${EXPECTED_TAILNET})`;
+    case "unavailable":
+      return `Tailscale daemon unavailable (expected ${EXPECTED_TAILNET})`;
+    case "none":
+      return "";
+  }
+}
+
+function TailscaleNotice() {
+  return (
+    <box
+      visible={tailscaleNoticeVisibleAtom}
+      class={(get) =>
+        `bar-item notice-item tailscale-notice${
+          get(tailscaleStateAtom).problem === "wrong-tailnet" ? " warn" : " critical"
+        }`
+      }
+      spacing={4}
+      instantTooltip={(get) => tailscaleTooltip(get(tailscaleStateAtom))}
+    >
+      <label class="icon notice-icon" label={(get) => tailscaleIcon(get(tailscaleStateAtom))} />
+      <label
+        class="bar-text"
+        label={(get) => tailscaleLabel(get(tailscaleStateAtom))}
+        ellipsize={Pango.EllipsizeMode.END}
+        singleLineMode
+        maxWidthChars={18}
+      />
+    </box>
+  );
+}
+
+function KeyboardNotice() {
+  return (
+    <button
+      visible={(get) => !get(keyboardLayoutAtom).isUs}
+      class="bar-btn notice-btn kbd-notice"
+      onPress={switchToUsLayout}
+      instantTooltip={(get) => {
+        const kbd = get(keyboardLayoutAtom);
+        return kbd.isUs ? "" : `Keyboard: ${kbd.keymap || kbd.code.toUpperCase()} • Click to switch to US`;
+      }}
+    >
+      <box spacing={4}>
+        <label class="icon notice-icon" label="keyboard" />
+        <label class="bar-text" label={(get) => get(keyboardLayoutAtom).code.toUpperCase()} />
+      </box>
+    </button>
+  );
+}
+
 function NotificationBell() {
   const { dnd, count, toggleDnd } = notificationState;
   return (
@@ -315,6 +473,9 @@ export default function Bar({
           <Workspaces monitorName={monitorName} />
         </box>
         <box slot="end" spacing={0}>
+          <KeyboardNotice />
+          <TailscaleNotice />
+          <ConfigNotice />
           <box class="systray" spacing={0} visible={(get) => get(trayItemsAtom).length > 0}>
             <For each={trayItemsAtom} key={(item) => item.getItemId()}>
               {(item) => <TrayButton item={item} />}
