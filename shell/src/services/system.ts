@@ -1,3 +1,4 @@
+import * as Gio from "@gtkx/gi/gio";
 import * as GLib from "@gtkx/gi/glib";
 import { Atom } from "effect/reactivity";
 import { registry } from "../ui/runtime.ts";
@@ -39,8 +40,41 @@ function formatHungarianClock(): string {
 }
 
 export const clockAtom = Atom.readable((get) => {
-  const timer = setInterval(() => get.setSelf(formatHungarianClock()), 1000);
-  get.addFinalizer(() => clearInterval(timer));
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const scheduleNext = () => {
+    if (timer !== null) clearTimeout(timer);
+    const msUntilNextMinute = 60_000 - (Date.now() % 60_000) + 50;
+    timer = setTimeout(tick, msUntilNextMinute);
+  };
+  const tick = () => {
+    get.setSelf(formatHungarianClock());
+    scheduleNext();
+  };
+  scheduleNext();
+
+  let systemBus: Gio.DBusConnection | null = null;
+  let sleepSub = 0;
+  try {
+    systemBus = Gio.busGetSync(Gio.BusType.SYSTEM, null);
+    sleepSub = systemBus.signalSubscribe(
+      "org.freedesktop.login1",
+      "org.freedesktop.login1.Manager",
+      "PrepareForSleep",
+      "/org/freedesktop/login1",
+      null,
+      Gio.DBusSignalFlags.NONE,
+      (_conn, _sender, _path, _iface, _signal, params) => {
+        const unpacked = params.recursiveUnpack();
+        const sleeping = Array.isArray(unpacked) ? unpacked[0] : unpacked;
+        if (sleeping === false) tick();
+      },
+    );
+  } catch {}
+
+  get.addFinalizer(() => {
+    if (timer !== null) clearTimeout(timer);
+    if (systemBus && sleepSub) systemBus.signalUnsubscribe(sleepSub);
+  });
   return formatHungarianClock();
 });
 

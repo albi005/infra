@@ -3,12 +3,15 @@ import * as Gdk from "@gtkx/gi/gdk";
 import * as Gio from "@gtkx/gi/gio";
 import * as Gtk from "@gtkx/gi/gtk";
 import { onSignal, quit } from "@gtkx/runtime";
+import { startConfigWatcher, stopConfigWatcher } from "./services/config-status.ts";
 import { startHyprlandListener, stopHyprlandListener } from "./services/hyprland.ts";
 import { type IpcServer, startIpcServer } from "./services/ipc.ts";
 import { togglePanel } from "./services/panels.ts";
+import { refreshTailscaleStatus, startTailscaleWatcher, stopTailscaleWatcher } from "./services/tailscale.ts";
 import { connectSignal, createRoot, registry } from "./ui/runtime.ts";
 import { AudioMenu } from "./widget/AudioMenu.tsx";
 import Bar from "./widget/Bar.tsx";
+import { ConfigMenu } from "./widget/ConfigMenu.tsx";
 import { NotificationDrawer, NotificationPopups, notificationState } from "./widget/Notifications.tsx";
 import { OSD, showBrightnessOsd } from "./widget/OSD.tsx";
 import { QuickMenu, toggleQuickMenu } from "./widget/QuickMenu.tsx";
@@ -68,6 +71,8 @@ onSignal(gtkApp, "activate", () => {
   if (process.env.SHELL_CSS) applyCssFile(display, process.env.SHELL_CSS);
 
   startHyprlandListener();
+  startConfigWatcher();
+  startTailscaleWatcher();
 
   ipc = startIpcServer(async (cmd) => {
     if (cmd.startsWith("reload-css ")) {
@@ -93,6 +98,12 @@ onSignal(gtkApp, "activate", () => {
       case "quick toggle":
         toggleQuickMenu();
         return "ok";
+      case "config toggle":
+        togglePanel("config");
+        return "ok";
+      case "tailscale refresh":
+        refreshTailscaleStatus();
+        return "ok";
       case "osd brightness":
         await showBrightnessOsd();
         return "ok";
@@ -107,6 +118,7 @@ onSignal(gtkApp, "activate", () => {
     NotificationDrawer({ application: gtkApp });
     QuickMenu({ application: gtkApp });
     AudioMenu({ application: gtkApp });
+    ConfigMenu({ application: gtkApp });
     OSD({ application: gtkApp });
 
     const barDisposers = new Map<Gdk.Monitor, () => void>();
@@ -144,6 +156,8 @@ onSignal(gtkApp, "activate", () => {
       disposeRoot?.();
       disposeRoot = null;
       stopHyprlandListener();
+      stopConfigWatcher();
+      stopTailscaleWatcher();
       stopIpc();
       registry.dispose();
     });
@@ -163,6 +177,8 @@ process.on("SIGTERM", shutdown);
 
 await gtkApp.runAsync(null);
 stopHyprlandListener();
+stopConfigWatcher();
+stopTailscaleWatcher();
 stopIpc();
 quit();
 process.exit(0);

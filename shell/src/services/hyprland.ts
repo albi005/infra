@@ -16,8 +16,35 @@ const HyprMonitorSchema = Schema.Struct({
   activeWorkspace: Schema.optional(Schema.Struct({ name: Schema.String })),
 });
 
+const HyprKeyboardSchema = Schema.Struct({
+  name: Schema.optional(Schema.String),
+  layout: Schema.optional(Schema.String),
+  active_layout_index: Schema.optional(Schema.Number),
+  active_keymap: Schema.optional(Schema.String),
+  main: Schema.optional(Schema.Boolean),
+});
+
+const HyprDevicesSchema = Schema.Struct({
+  keyboards: Schema.optional(Schema.Array(HyprKeyboardSchema)),
+});
+
+export interface KeyboardLayoutState {
+  readonly code: string;
+  readonly keymap: string;
+  readonly isUs: boolean;
+  readonly usIndex: number;
+}
+
+const DEFAULT_KEYBOARD_LAYOUT: KeyboardLayoutState = {
+  code: "us",
+  keymap: "English (US)",
+  isUs: true,
+  usIndex: 0,
+};
+
 const decodeWorkspaces = Schema.decodeUnknownEffect(Schema.Array(HyprWorkspaceSchema));
 const decodeMonitors = Schema.decodeUnknownEffect(Schema.Array(HyprMonitorSchema));
+const decodeDevices = Schema.decodeUnknownEffect(HyprDevicesSchema);
 
 class HyprlandIpcError extends Schema.TaggedError<HyprlandIpcError>()("HyprlandIpcError", {
   command: Schema.String,
@@ -37,6 +64,7 @@ const RELEVANT_EVENTS = new Set([
   "focusedmon", "focusedmonv2",
   "monitoradded", "monitoraddedv2",
   "monitorremoved", "monitorremovedv2",
+  "activelayout",
 ]);
 
 function sortWorkspaces(list: readonly HyprWorkspace[]): HyprWorkspace[] {
@@ -88,6 +116,34 @@ export const socketRequest = Effect.fn("Hyprland.socketRequest")(function* (
 export const workspacesAtom = Atom.make<readonly HyprWorkspace[]>([]).pipe(Atom.keepAlive);
 export const activeByMonitorAtom = Atom.make<Readonly<Record<string, string>>>({}).pipe(Atom.keepAlive);
 export const focusedMonitorAtom = Atom.make<string>("").pipe(Atom.keepAlive);
+export const keyboardLayoutAtom = Atom.make<KeyboardLayoutState>(DEFAULT_KEYBOARD_LAYOUT).pipe(Atom.keepAlive);
+
+function isUsCode(code: string): boolean {
+  return code === "us" || code.startsWith("us(");
+}
+
+function extractKeyboardLayout(
+  keyboards: readonly (typeof HyprKeyboardSchema.Type)[] | undefined,
+): KeyboardLayoutState {
+  if (!keyboards || keyboards.length === 0) return DEFAULT_KEYBOARD_LAYOUT;
+  const kbd = keyboards.find((k) => k.main) ?? keyboards[0]!;
+  const layouts = (kbd.layout ?? "")
+    .split(",")
+    .map((s) => s.trim().toLowerCase())
+    .filter(Boolean);
+  const idx = kbd.active_layout_index ?? 0;
+  const rawCode = layouts[idx] ?? "";
+  const keymap = (kbd.active_keymap ?? "").trim();
+  const foundUs = layouts.findIndex(isUsCode);
+  const usIndex = foundUs >= 0 ? foundUs : 0;
+  const isUs = rawCode
+    ? isUsCode(rawCode)
+    : keymap
+      ? /english\s*\(us\)/i.test(keymap) || keymap.toLowerCase() === "us"
+      : true;
+  const code = rawCode || keymap.slice(0, 2).toLowerCase() || "??";
+  return { code, keymap, isUs, usIndex };
+}
 
 export const monitorWorkspacesAtom = Atom.family((monitorName: string) =>
   Atom.readable((get) => get(workspacesAtom).filter((w) => w.monitor === monitorName)),
@@ -99,11 +155,15 @@ const parseJson = (command: string, raw: string) =>
     catch: (e) => new HyprlandIpcError({ command, message: String(e) }),
   });
 
-const refreshState = Effect.fn("Hyprland.refreshState")(function* () {
+const refreshState = Effect.fn("Hyprland.refreshState")(function* (
+  includeWorkspaces: boolean,
+  includeDevices: boolean,
+) {
   if (!socket1) return;
-  const [wsRaw, monRaw] = yield* Effect.all([
-    socketRequest("j/workspaces"),
-    socketRequest("j/monitors"),
+  const [wsRaw, monRaw, devRaw] = yield* Effect.all([
+    includeWorkspaces ? socketRequest("j/workspaces") : Effect.succeed(""),
+    includeWorkspaces ? socketRequest("j/monitors") : Effect.succeed(""),
+    includeDevices ? socketRequest("j/devices") : Effect.succeed(""),
   ]);
   if (wsRaw) {
     registry.set(workspacesAtom, sortWorkspaces(yield* decodeWorkspaces(yield* parseJson("j/workspaces", wsRaw))));
@@ -119,22 +179,42 @@ const refreshState = Effect.fn("Hyprland.refreshState")(function* () {
     registry.set(activeByMonitorAtom, active);
     registry.set(focusedMonitorAtom, focusedMon);
   }
+  if (devRaw) {
+    const decoded = yield* decodeDevices(yield* parseJson("j/devices", devRaw));
+    const next = extractKeyboardLayout(decoded.keyboards);
+    const prev = registry.get(keyboardLayoutAtom);
+    if (
+      prev.code !== next.code ||
+      prev.keymap !== next.keymap ||
+      prev.isUs !== next.isUs ||
+      prev.usIndex !== next.usIndex
+    ) {
+      registry.set(keyboardLayoutAtom, next);
+    }
+  }
 });
 
 // Serialize & coalesce refreshes so older replies never overwrite newer state
 let refreshInFlight = false;
-let refreshQueued = false;
+let workspacesQueued = false;
+let devicesQueued = false;
 
-function scheduleRefresh(): void {
-  refreshQueued = true;
+function scheduleRefresh(workspaces: boolean, devices: boolean): void {
+  if (workspaces) workspacesQueued = true;
+  if (devices) devicesQueued = true;
   if (refreshInFlight) return;
   refreshInFlight = true;
   void (async () => {
     try {
-      while (refreshQueued) {
-        refreshQueued = false;
+      while (workspacesQueued || devicesQueued) {
+        const fetchWorkspaces = workspacesQueued;
+        const fetchDevices = devicesQueued;
+        workspacesQueued = false;
+        devicesQueued = false;
         await Effect.runPromise(
-          refreshState().pipe(Effect.catch((err) => Effect.logError("hyprland refresh failed", err))),
+          refreshState(fetchWorkspaces, fetchDevices).pipe(
+            Effect.catch((err) => Effect.logError("hyprland refresh failed", err)),
+          ),
         );
       }
     } finally {
@@ -145,7 +225,7 @@ function scheduleRefresh(): void {
 
 const listenOnce = Effect.fn("Hyprland.listenOnce")(function* () {
   if (!socket2) return;
-  scheduleRefresh();
+  scheduleRefresh(true, true);
 
   yield* Effect.callback<void, HyprlandIpcError>((resume) => {
     const decoder = new TextDecoder();
@@ -172,7 +252,9 @@ const listenOnce = Effect.fn("Hyprland.listenOnce")(function* () {
             const line = buffer.slice(0, nl);
             buffer = buffer.slice(nl + 1);
             const sep = line.indexOf(">>");
-            if (RELEVANT_EVENTS.has(sep >= 0 ? line.slice(0, sep) : line)) scheduleRefresh();
+            const event = sep >= 0 ? line.slice(0, sep) : line;
+            if (event === "activelayout") scheduleRefresh(false, true);
+            else if (RELEVANT_EVENTS.has(event)) scheduleRefresh(true, false);
           }
         },
         close: () => fail("closed"),
@@ -211,5 +293,14 @@ export function focusWorkspace(ws: HyprWorkspace): void {
     : `dispatch hl.dsp.focus{ workspace = 'name:${ws.name.replace(/'/g, "")}' }`;
   Effect.runFork(
     socketRequest(cmd).pipe(Effect.catch((err) => Effect.logError("hyprland focusWorkspace failed", err))),
+  );
+}
+
+export function switchToUsLayout(): void {
+  const { usIndex } = registry.get(keyboardLayoutAtom);
+  Effect.runFork(
+    socketRequest(`switchxkblayout all ${usIndex}`).pipe(
+      Effect.catch((err) => Effect.logError("hyprland switchToUsLayout failed", err)),
+    ),
   );
 }
