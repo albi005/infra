@@ -28,6 +28,7 @@ in
 {
   environment.systemPackages = [
     androidSdk
+    pkgs.ffmpeg-headless
   ];
 
   environment.variables = {
@@ -37,15 +38,11 @@ in
 
   users.users.albi.extraGroups = [ "kvm" ];
 
-  systemd.services.t3code = {
-    path = [
-      androidSdk
-      pkgs.ffmpeg-headless
-    ];
+  systemd.user.services.t3code = {
     environment = {
       ANDROID_HOME = androidHome;
       ANDROID_SDK_ROOT = androidHome;
-      # t3code.service runs headless without a DISPLAY; keep emulator windowless with software GL
+      # Keep emulator windowless with software GL (t3code starts at boot before any DISPLAY).
       EXPO_DEVICE_HUB_EMULATOR_EXTRA_ARGS = "-no-window -no-audio -gpu swiftshader_indirect";
     };
   };

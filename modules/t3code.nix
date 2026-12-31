@@ -1,4 +1,5 @@
 {
+  lib,
   pkgs,
   config,
   inputs,
@@ -24,60 +25,46 @@ in
     nixos-unstable.antigravity-cli # `agy login`, `agy usage --json`
   ];
 
+  # Keep albi's systemd --user instance running at boot (without requiring login)
+  # so t3code.service runs as a lingering user service and inherits XDG/D-Bus/PATH env.
+  users.users.albi.linger = true;
+
   # `--operator=albi` is set globally in modules/base.nix (enabling tailscaled-set.service).
-  systemd.services.t3code = {
+  systemd.user.services.t3code = {
     description = "T3 Code server";
-    wantedBy = [ "multi-user.target" ];
-    wants = [
-      "network-online.target"
-      "tailscaled.service"
-      "tailscaled-set.service"
-    ];
-    after = [
-      "network-online.target"
-      "tailscaled.service"
-      "tailscaled-set.service"
-    ];
-    path = [
-      config.services.tailscale.package
-      deepseek-harness
-      nixos-unstable.codex
-      pkgs.glib
-      pkgs.nodejs
-      pkgs.procps
-      pkgs.xdg-utils
-    ];
-    preStart = ''
-      for ((i = 0; i < 60; i++)); do
-        if tailscale status --peers=false >/dev/null 2>&1 && tailscale serve status >/dev/null 2>&1; then
-          exit 0
-        fi
-        sleep 1
-      done
-    '';
-    environment = {
-      HOME = "/home/albi";
-      # Let xdg-mime / xdg-open resolve installed .desktop handlers (e.g. nemo.desktop) for "Open in File Manager".
-      XDG_DATA_DIRS = "/home/albi/.local/share:/etc/profiles/per-user/albi/share:/run/current-system/sw/share";
+    wantedBy = [ "default.target" ];
+    # Don't let NixOS's default unit `path` emit Environment="PATH=...", which would clobber
+    # the user manager's inherited PATH (needed for IDEs, Nemo, tailscale, codex, etc.).
+    path = lib.mkForce [ ];
+    unitConfig = {
+      ConditionUser = "albi";
+      StartLimitIntervalSec = 300;
+      StartLimitBurst = 5;
     };
     serviceConfig = {
-      User = "albi";
-      Group = "users";
-      WorkingDirectory = "/home/albi";
-      # Export user runtime/bus env so ExternalLauncher can query DISPLAY/WAYLAND_DISPLAY via `busctl --user`
-      # and launch/reveal paths in Nemo via xdg-open / org.freedesktop.FileManager1.
-      ExecStart = pkgs.writeShellScript "t3code-serve" ''
-        uid="$(${pkgs.coreutils}/bin/id -u)"
-        export XDG_RUNTIME_DIR="/run/user/$uid"
-        export DBUS_SESSION_BUS_ADDRESS="unix:path=/run/user/$uid/bus"
-        exec ${t3code}/bin/t3 serve --tailscale-serve --tailscale-serve-port 3773
+      WorkingDirectory = "%h";
+      ExecStartPre = pkgs.writeShellScript "t3code-wait-tailscale" ''
+        tailscale="${config.services.tailscale.package}/bin/tailscale"
+        for ((i = 0; i < 60; i++)); do
+          if "$tailscale" status --peers=false >/dev/null 2>&1 && "$tailscale" serve status >/dev/null 2>&1; then
+            exit 0
+          fi
+          ${pkgs.coreutils}/bin/sleep 1
+        done
       '';
-      Restart = "on-failure";
+      ExecStart = "${t3code}/bin/t3 serve --tailscale-serve --tailscale-serve-port 3773";
+      KillMode = "mixed";
+      OOMPolicy = "continue";
+      Restart = "always";
       RestartSec = 5;
+      CPUWeight = 1000;
+      IOWeight = 1000;
+      MemoryLow = "1536M";
+      OOMScoreAdjust = 100;
     };
   };
 
-  # Keep t3code-desktop in remote-only mode so it doesn't collide with systemd.services.t3code
+  # Keep t3code-desktop in remote-only mode so it doesn't collide with the t3code user service
   # over ~/.t3/userdata/server-owner.sqlite, while keeping desktop-settings.json writable.
   home-manager.users.albi =
     { lib, ... }:
