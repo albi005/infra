@@ -40,6 +40,9 @@
     # t3code, auto-updated to the latest non-prerelease
     nix-t3code.url = "github:limwa/nix-t3code";
 
+    # AI coding agents, auto-updated daily with Numtide binary cache
+    llm-agents.url = "github:numtide/llm-agents.nix";
+
     # fancy UI showing what's happening at boot instead of just boring logs
     bootvine.url = "git+https://codeberg.org/wvhulle/bootvine";
     bootvine.inputs.nixpkgs.follows = "nixos-unstable";

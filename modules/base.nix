@@ -8,6 +8,7 @@
 }:
 let
   nixosConfig = config;
+  llmAgents = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
 
   # Per-character true-color hostname prompt sampled from Minecraft 1.21.4 item textures
   # so SSH / terminal sessions are recognizable at a glance (only the hostname is colored).
@@ -114,9 +115,11 @@ in
       # https://wiki.nixos.org/wiki/Binary_Cache#Using_a_binary_cache
       substituters = [
         "https://nix-community.cachix.org"
+        "https://cache.numtide.com"
       ];
       trusted-public-keys = [
         "nix-community.cachix.org-1:mB9FSh9qf2dCimDSUo8Zy7bkq5CX+/rkCWyvRCYg3Fs="
+        "niks3.numtide.com-1:DTx8wZduET09hRmMtKdQDxNNthLQETkc/yaX7M4qK0g="
       ];
       trusted-users = [ "albi" ]; # literally root, similar to being in the docker group
     };
@@ -170,7 +173,7 @@ in
       pkgs.cargo # rust package manager/build system
       pkgs.cloc # Count Lines Of Code
       pkgs.cmatrix # Matrix like effect in your terminal
-      nixos-unstable.codex # OpenAI slop CLI
+      llmAgents.codex # OpenAI slop CLI
       pkgs.corepack # pnpm pnpx yarn yarnpkg
       pkgs.cmctl # Kubernetes cert-manager manager
       pkgs.difftastic # structural diffs
@@ -204,7 +207,7 @@ in
       pkgs.nodejs # slop machine
       pkgs.nvd # NixOS closure diff tool
       pkgs.onefetch # neofetch for git
-      nixos-unstable.opencode # open source vibe coding cli
+      llmAgents.opencode # open source vibe coding cli
       pkgs.pstree # process tree
       pkgs.python3 # even slower slop machine
       pkgs.restic # backups
