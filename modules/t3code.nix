@@ -3,12 +3,12 @@
   pkgs,
   config,
   inputs,
+  llm-agents,
   ...
 }:
 let
   t3code = inputs.nix-t3code.packages.${pkgs.stdenv.hostPlatform.system}.t3code-nightly;
-  llmAgents = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
-  deepseek-harness = llmAgents.dsh;
+  deepseek-harness = llm-agents.dsh;
 in
 {
   nix.settings = {
@@ -21,7 +21,7 @@ in
   environment.systemPackages = [
     t3code # `t3 pair`
     deepseek-harness # `dsh web`
-    llmAgents.antigravity-cli # `agy login`, `agy usage --json`
+    llm-agents.antigravity-cli # `agy login`, `agy usage --json`
   ];
 
   # Keep albi's systemd --user instance running at boot (without requiring login)

@@ -83,6 +83,8 @@
         };
       };
 
+      llm-agents = inputs.llm-agents.packages.${system};
+
       pkgs2511 = import inputs.nixos-2511 {
         inherit system;
         config.allowUnfree = true;
@@ -105,7 +107,7 @@
         inputs.nixos-2611.lib.nixosSystem {
           inherit system;
           specialArgs = {
-            inherit inputs nixos-unstable;
+            inherit inputs nixos-unstable llm-agents;
           };
           modules = [
             inputs.home-manager.nixosModules.home-manager

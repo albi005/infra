@@ -4,11 +4,11 @@
   config,
   inputs,
   nixos-unstable,
+  llm-agents,
   ...
 }:
 let
   nixosConfig = config;
-  llmAgents = inputs.llm-agents.packages.${pkgs.stdenv.hostPlatform.system};
 
   # Per-character true-color hostname prompt sampled from Minecraft 1.21.4 item textures
   # so SSH / terminal sessions are recognizable at a glance (only the hostname is colored).
@@ -173,7 +173,7 @@ in
       pkgs.cargo # rust package manager/build system
       pkgs.cloc # Count Lines Of Code
       pkgs.cmatrix # Matrix like effect in your terminal
-      llmAgents.codex # OpenAI slop CLI
+      llm-agents.codex # OpenAI slop CLI
       pkgs.corepack # pnpm pnpx yarn yarnpkg
       pkgs.cmctl # Kubernetes cert-manager manager
       pkgs.difftastic # structural diffs
@@ -207,7 +207,7 @@ in
       pkgs.nodejs # slop machine
       pkgs.nvd # NixOS closure diff tool
       pkgs.onefetch # neofetch for git
-      llmAgents.opencode # open source vibe coding cli
+      llm-agents.opencode # open source vibe coding cli
       pkgs.pstree # process tree
       pkgs.python3 # even slower slop machine
       pkgs.restic # backups
