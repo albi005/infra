@@ -1,103 +1,32 @@
-{
-  config,
-  lib,
-  pkgs,
-  ...
-}:
+{ config, pkgs, ... }:
 let
-  # qBittorrent runs this when a torrent finishes. Instead of waiting for
-  # Radarr/Sonarr's one-minute "check for finished downloads" poll, nudge the
-  # matching *arr app to refresh immediately.
-  arrRefreshHook = pkgs.writeShellApplication {
-    name = "arr-refresh-on-finished";
-    runtimeInputs = [ pkgs.curl ];
+  clearAutorun = pkgs.writeShellApplication {
+    name = "qbittorrent-clear-autorun";
     text = ''
-      category="''${1:-}"
-
-      refresh() {
-        local port="$1"
-        local key="$2"
-        if [ -n "$key" ]; then
-          curl -fsS --max-time 10 \
-            -X POST "http://127.0.0.1:$port/api/v3/command" \
-            -H "X-Api-Key: $key" \
-            -H "Content-Type: application/json" \
-            --data '{"name":"RefreshMonitoredDownloads"}' \
-            >/dev/null || true
-        fi
-      }
-
-      case "$category" in
-        movies) refresh 7878 "''${RADARR_API_KEY:-}" ;;
-        shows) refresh 8989 "''${SONARR_API_KEY:-}" ;;
-      esac
-    '';
-  };
-
-  # Patch the existing qBittorrent.conf in place at service start so the
-  # "Run external program on torrent finished" hook stays configured without
-  # overwriting the rest of qBittorrent's (possibly UI-managed) settings.
-  qbittorrentAutorunConfig = pkgs.writeShellApplication {
-    name = "qbittorrent-autorun-config";
-    text = ''
-      ${pkgs.python3}/bin/python3 - "${config.services.qbittorrent.profileDir}/qBittorrent/config/qBittorrent.conf" "${arrRefreshHook}/bin/arr-refresh-on-finished %L" <<'PY'
-      import os
+      ${pkgs.python3}/bin/python3 - "${config.services.qbittorrent.profileDir}/qBittorrent/config/qBittorrent.conf" <<'PY'
       import sys
 
-      path, program = sys.argv[1], sys.argv[2]
-
+      path = sys.argv[1]
       try:
           with open(path, encoding="utf-8") as f:
               lines = f.read().splitlines()
       except FileNotFoundError:
-          lines = []
-
-      def is_header(line):
-          stripped = line.strip()
-          return stripped.startswith("[") and stripped.endswith("]")
+          sys.exit(0)
 
       out = []
-      i = 0
-      found = False
-      while i < len(lines):
-          if lines[i].strip() == "[AutoRun]":
-              found = True
-              out.append("[AutoRun]")
-              i += 1
-              seen_enabled = False
-              seen_program = False
-              while i < len(lines) and not is_header(lines[i]):
-                  key = lines[i].split("=", 1)[0].strip()
-                  if key == "enabled":
-                      if not seen_enabled:
-                          out.append("enabled=true")
-                          seen_enabled = True
-                  elif key == "program":
-                      if not seen_program:
-                          out.append("program=" + program)
-                          seen_program = True
-                  else:
-                      out.append(lines[i])
-                  i += 1
-              if not seen_enabled:
-                  out.append("enabled=true")
-              if not seen_program:
-                  out.append("program=" + program)
+      skip = False
+      for line in lines:
+          stripped = line.strip()
+          if stripped == "[AutoRun]":
+              skip = True
               continue
-          out.append(lines[i])
-          i += 1
+          if skip and stripped.startswith("[") and stripped.endswith("]"):
+              skip = False
+          if not skip:
+              out.append(line)
 
-      if not found:
-          if out and out[-1].strip() != "":
-              out.append("")
-          out += ["[AutoRun]", "enabled=true", "program=" + program]
-
-      tmp = path + ".tmp"
-      with open(tmp, "w", encoding="utf-8") as f:
+      with open(path, "w", encoding="utf-8") as f:
           f.write("\n".join(out) + "\n")
-      if os.path.exists(path):
-          os.chmod(tmp, os.stat(path).st_mode & 0o777)
-      os.replace(tmp, path)
       PY
     '';
   };
@@ -179,9 +108,7 @@ in
     };
   };
 
-  # Secrets file: RADARR_API_KEY=... (and SONARR_API_KEY=... for Sonarr)
-  systemd.services.qbittorrent.serviceConfig = {
-    EnvironmentFile = [ "-/home/albi/secrets/arr-refresh.env" ];
-    ExecStartPre = lib.mkAfter [ "${qbittorrentAutorunConfig}/bin/qbittorrent-autorun-config" ];
-  };
+  systemd.services.qbittorrent.serviceConfig.ExecStartPre = [
+    "${clearAutorun}/bin/qbittorrent-clear-autorun"
+  ];
 }
