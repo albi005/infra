@@ -33,6 +33,9 @@ in
       # Keep memory bounded on iron's 3.7 GiB RAM.
       "-memory.allowedPercent=15"
       "-search.maxQueryDuration=30s"
+      # HA pushes only on state change (and pre-backfill LTS is hourly); set a staleness
+      # floor so steady sensors don't fragment into gaps in Explore/vmui.
+      "-search.minStalenessInterval=2h"
     ];
   };
 
