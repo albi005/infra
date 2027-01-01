@@ -7,6 +7,7 @@
     ./hardware-configuration.nix
     ./alb1.nix
     # ./commute-runner.nix
+    ./metrics.nix
     ./receptesch.nix
     ./stalwart.nix
     ../../modules/base.nix
@@ -261,11 +262,28 @@
             if [ -d /var/lib/matter-server ]; then
               cp -aL /var/lib/matter-server matter-server
             fi
+
+            if [ -f /var/lib/grafana/data/grafana.db ]; then
+              backup_sqlite /var/lib/grafana/data/grafana.db grafana/grafana.db
+            fi
+            if [ -f /var/lib/grafana/secret_key ]; then
+              install -d -m 700 grafana
+              cp -p /var/lib/grafana/secret_key grafana/secret_key
+            fi
+
+            if ${pkgs.curl}/bin/curl -sf http://127.0.0.1:8428/ping >/dev/null 2>&1; then
+              ${pkgs.curl}/bin/curl -sf -X POST http://127.0.0.1:8428/snapshot/delete_all >/dev/null || true
+              vm_snap=$(${pkgs.curl}/bin/curl -sf -X POST http://127.0.0.1:8428/snapshot/create | ${pkgs.jq}/bin/jq -r '.snapshot')
+              if [ -n "$vm_snap" ] && [ "$vm_snap" != "null" ] && [ -d "/var/lib/victoriametrics/snapshots/$vm_snap" ]; then
+                cp -al "/var/lib/victoriametrics/snapshots/$vm_snap" victoriametrics
+              fi
+            fi
           '';
           backupCleanupCommand = ''
             #!${pkgs.bash}/bin/bash
             set -euo pipefail
             rm -rf /var/lib/backup
+            ${pkgs.curl}/bin/curl -sf -X POST http://127.0.0.1:8428/snapshot/delete_all >/dev/null 2>&1 || true
           '';
 
           paths = [
