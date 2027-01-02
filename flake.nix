@@ -52,10 +52,10 @@
     comin.url = "github:nlewo/comin";
     comin.inputs.nixpkgs.follows = "nixos-2611";
 
-    # personal apps (once alb1.hu adds its own flake.nix, drop `flake = false`)
+    # personal apps
     alb1 = {
       url = "github:albi005/alb1.hu";
-      flake = false;
+      inputs.nixpkgs.follows = "nixos-2611";
     };
 
     receptesch = {

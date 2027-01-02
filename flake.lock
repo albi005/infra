@@ -1,13 +1,17 @@
 {
   "nodes": {
     "alb1": {
-      "flake": false,
+      "inputs": {
+        "nixpkgs": [
+          "nixos-2611"
+        ]
+      },
       "locked": {
-        "lastModified": 1797522158,
-        "narHash": "sha256-iHbvwaBRlOB1asZ9esgCuBILFJsF62Esfp5HYVP50H4=",
+        "lastModified": 1798913699,
+        "narHash": "sha256-KKYucV0Yae/01shagEbADVURQ9OvPehaSkSjjE5Krb0=",
         "owner": "albi005",
         "repo": "alb1.hu",
-        "rev": "e529c2dbcb25c9aad8f114381bd01119fa52d8e8",
+        "rev": "b10426b1f05299bdf5e62d2705dd301673120eb3",
         "type": "github"
       },
       "original": {
