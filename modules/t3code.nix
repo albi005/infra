@@ -3,12 +3,12 @@
   pkgs,
   config,
   inputs,
-  nixos-unstable,
+  llm-agents,
   ...
 }:
 let
   t3code = inputs.nix-t3code.packages.${pkgs.stdenv.hostPlatform.system}.t3code-nightly;
-  deepseek-harness = nixos-unstable.deepseek-harness;
+  deepseek-harness = llm-agents.dsh;
 in
 {
   nix.settings = {
@@ -21,8 +21,7 @@ in
   environment.systemPackages = [
     t3code # `t3 pair`
     deepseek-harness # `dsh web`
-    nixos-unstable.codex # `codex login`
-    nixos-unstable.antigravity-cli # `agy login`, `agy usage --json`
+    llm-agents.antigravity-cli # `agy login`, `agy usage --json`
   ];
 
   # Keep albi's systemd --user instance running at boot (without requiring login)
